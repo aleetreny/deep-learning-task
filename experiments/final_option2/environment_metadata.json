@@ -1,0 +1,12 @@
+{
+  "python": "3.11.16",
+  "torch": "2.15.0",
+  "numpy": "1.26.4",
+  "e2cnn": "0.2.3",
+  "device": "mps",
+  "n_confident": 833,
+  "n_train_orig": 729,
+  "n_test_orig": 104,
+  "n_uncertain": 389,
+  "unique_md5_hashes": 1222
+}

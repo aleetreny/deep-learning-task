@@ -1,0 +1,312 @@
+\documentclass[runningheads]{llncs}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{xurl}
+\usepackage{hyperref}
+\renewcommand\UrlFont{\color{blue}\rmfamily}
+
+\begin{document}
+
+\title{When Does a Steerable CNN Guarantee Invariant Galaxy Classification?}
+\titlerunning{When Does a Steerable CNN Guarantee Invariant Classification?}
+
+\author{Member 1 \and Member 2 \and Member 3 \and Member 4 \and Member 5}
+\authorrunning{Member 1 et al.}
+\institute{Department of Computer Science, University College London}
+
+\maketitle
+
+\section{The Claim We Set Out to Test}
+\label{sec:claim}
+
+Turn a radio-telescope cutout of a galaxy by $90^\circ$: every pixel moves, yet the physical source on the sky is unchanged. Fanaroff and Riley~\cite{fanaroff1974morphology} separated Class~I (FRI) galaxies, which are typically edge-darkened (brighter near the core), from Class~II (FRII) sources, which are edge-brightened with bright outer lobes (Fig.~\ref{fig:audit}a--b). Because sky orientation is arbitrary, a classifier should keep its prediction fixed under rotations and reflections.
+
+Scaife and Porter~\cite{scaife2021fanaroff} built $E(2)$-steerable LeNets~\cite{lecun1998gradient} to enforce this symmetry on MiraBest~\cite{porter2023mirabest}, listing \emph{Global Average Pool} before the dense classifier in Table~4 and claiming guaranteed orientation-invariant classification in~\S5.2 (while noting circular masking and interpolation limits in~\S3, discretisation limits in~\S6.4, and averaging Table~5 over five runs across nine $20^\circ$ rotations). The design draws on group-equivariant~\cite{cohen2016group} and steerable CNNs~\cite{weiler2019general} in geometric deep learning~\cite{bronstein2021geometric}. Porter and Scaife~\cite{porter2023mirabest} directly review this benchmark, while other studies applied MiraBest to attention gating~\cite{bowles2021attention}, Bayesian uncertainty~\cite{mohan2022quantifying}, and foundation models~\cite{slijepcevic2024radio}.
+
+In parallel, studies have compared built-in symmetry with augmentation~\cite{chen2020group,brehmer2024does} and shown how discrete subsampling breaks lattice equivariance~\cite{zhang2019making,xu2021group,edixhoven2023using,rahman2025group}, with Edixhoven et al.~\cite{edixhoven2023using} tracing how one-pixel parity shifts disrupt pooling. Inspecting Scaife and Porter's public repository (commit \texttt{90d104b3}~\cite{scaife2021code}) before training revealed two surprises: \texttt{main.py} already trains \texttt{VanillaLeNet} with $360^\circ$ rotations (omitting flips and antialiasing~\cite{zhang2019making}), while the steerable model pads inputs by one pixel and flattens its spatial map into a dense layer. We test where commit \texttt{90d104b3} loses exact invariance (without inferring which private checkpoints yielded Table~5 of~\cite{scaife2021fanaroff}) and how much spatial structure an invariant readout needs once invariance is restored.
+
+\section{Opening the Code: Two Places Where Symmetry Breaks}
+\label{sec:theory}
+
+Tracing \texttt{models.py} (lines 155--230; flatten at line 223) and \texttt{main.py} (lines 50--61; \texttt{imsize+1} at line 88) in commit \texttt{90d104b3}~\cite{scaife2021code} gives \texttt{DNSteerableLeNet}'s path:
+\[
+x \xrightarrow{\text{Pad }151} \text{Conv}_1 \xrightarrow{\text{ReLU}} \text{PoolAA}_1 \xrightarrow{\text{Conv}_2} \text{ReLU} \xrightarrow{\text{PoolAA}_2} \text{GPool} \xrightarrow{\text{flat}} \text{MLP},
+\]
+with a circular \texttt{self.mask} built but never called in \texttt{forward()}. Following a rotated galaxy through this path exposes two separate breaks.
+
+\paragraph{1. Flattening an equivariant spatial grid.}
+Let $D_4$ be the eight exact symmetries of a square lattice (quarter-turns and reflections). After steerable convolutions, \texttt{GroupPooling} takes the maximum over orientation fibres at each pixel, leaving a scalar-field map $F(x)\in\mathbb{R}^{C\times S\times S}$. When the trunk is $D_4$-equivariant, any $g\in D_4$ permutes the $S\times S$ grid identically across channels $c$:
+\begin{equation}
+\label{eq:equiv}
+\operatorname{vec}(F_c(g\cdot x)) = P_g \operatorname{vec}(F_c(x)),
+\end{equation}
+where $P_g \in \{0,1\}^{S^2\times S^2}$ is the spatial permutation induced by $g$. Because $16\times 36\times 36 = 20{,}736$ spatial entries remain, invariance hinges on the readout.
+
+\begin{proposition}[Readout Condition Over the Full Feature Space]
+\label{prop:readout}
+Suppose $F$ satisfies~\eqref{eq:equiv} and let $h(F)=W\operatorname{vec}(F)+b$ be the first affine layer, with channel-$c$ weight slice $w_{j,c}\in\mathbb{R}^{S^2}$ into hidden unit $j$. Then $h(F(g\cdot x))=h(F(x))$ for every $F\in\mathbb{R}^{C\times S\times S}$ and $g\in D_4$ if and only if
+\begin{equation}
+\label{eq:orbit}
+P_g^\top w_{j,c} = w_{j,c} \quad \forall\, j,\, c,\, g\in D_4.
+\end{equation}
+\end{proposition}
+
+\begin{proof}
+Under $g\in D_4$, unit $j$'s pre-activation shifts by $\sum_c ((P_g^\top - I)w_{j,c})^\top\operatorname{vec}(F_c)$. Varying one channel arbitrarily shows this vanishes on all of $\mathbb{R}^{C\times S\times S}$ iff $(P_g^\top - I)w_{j,c}=0$ for all $j,c,g$---each $w_{j,c}$ is constant on every $D_4$-orbit. Conversely, any fixed pooling matrix $M\in\mathbb{R}^{K\times S^2}$ with $M P_g = M$ (or any permutation-symmetric map) gives $M\operatorname{vec}(F_c(g\cdot x))=M\operatorname{vec}(F_c(x))$, guaranteeing exact $D_4$ invariance for any evaluation-mode MLP in real arithmetic. \qed
+\end{proof}
+
+Unconstrained flattening (\texttt{20736}$\to$\texttt{120}, $2{,}498{,}774$ MLP weights vs.\ $8{,}514$ conv weights in $D_4$) does not enforce~\eqref{eq:orbit}: trained weights may preserve labels on many inputs, but the \emph{architectural guarantee} is lost. Global average pooling (GAP, $K=1$) enforces $M P_g = M$ trivially while discarding spatial location.
+
+Concentric radial rings preserve centre-to-edge layout under $M P_g = M$: centring the $36\times 36$ grid at $c_0=17.5$, every $g\in D_4$ preserves $r(u)=\|u-(c_0,c_0)\|_2$. Averaging inside $K=6$ bins (five equal rings plus corners; areas $32\text{--}344$) gives $96$ invariant features and $21{,}974$ head parameters ($113.7\times$ fewer than Flatten). To separate capacity, spatial splitting, and radial order, we compare two parameter-matched controls ($96$ features, $21{,}974$ params): \textbf{Global-6Stat} (mean, std, max, $q_{75}$, $q_{90}$, RMS---five independent global moments as $\text{RMS}^2=\text{std}^2+\text{mean}^2+10^{-12}$) and \textbf{OrbitPerm} (six disjoint unions of exact $D_4$ orbits with matched areas $36\text{--}340$ across all radii; $\max_g |M-MP_g|=0$, zero radial order).
+
+\paragraph{2. A one-pixel padding shift inside stride-2 pooling.}
+Native cutouts are $150\times 150$, yet \texttt{main.py} pads them asymmetrically (\texttt{Pad(0,0,1,1)}) to $151\times 151$. In \texttt{e2cnn v0.2.3}, antialiased max pooling applies stride-1 $2\times 2$ max pooling before a $5\times 5$ Gaussian blur with stride~2~\cite{zhang2019making}. After $5\times 5$ convolution (padding~1), $150$ maps as $150\to 148\to 147$ (\textbf{odd}), so reflection $i\mapsto 146-i$ preserves even indices and stride-2 phase ($74\to 71\to 36$). Padded $151$ maps as $151\to 149\to 148$ (\textbf{even}), where $i\mapsto 147-i$ swaps even and odd indices, breaking~\eqref{eq:equiv} \emph{internally} even when $D_4$ acts post-padding~\cite{xu2021group,edixhoven2023using}.
+
+\section{Experimental Design and Controls}
+\label{sec:protocol}
+
+We run \texttt{PyTorch 2.15}, \texttt{NumPy 1.26.4}, and \texttt{e2cnn 0.2.3} on MiraBest~\cite{porter2023mirabest}: $833$ Confident ($397$ FRI, $436$ FRII) and $389$ Uncertain ($194$/$195$) galaxies, $1{,}222$ unique MD5 hashes ($1{,}256$ unique filenames overall, not excluding sky-field proximity), normalisation $\mu=0.0031,\ \sigma=0.0350$~\cite{scaife2021code}, and $0.00$ PIL-$0^\circ$ error. Four protocols isolate each factor:
+(1)~\textbf{Stage-wise audit (\texttt{2A}):} shared untrained weights ($N=16$, plus an equal-batch $N=4$ control for Arch~$D_4$ and $D_{16}$) measuring relative \emph{exact $D_4$} error $\|T(g\cdot x)-\rho_g T(x)\|_2/\|T(x)\|_2$ post-ReLU on $150$, $151$, and a \textbf{stride-1 control} on $151$.
+(2)~\textbf{5-fold CV (\texttt{2B}) and 3-seed check:} stratified folds over all $833$ Confident galaxies ($18\%$ val checkpointing, $60$ epochs, Adam $\text{lr}=10^{-3}$, cosine decay, $\text{wd}=10^{-5}$, batch $110$, continuous $O(2)$ augmentation on $150$, $\approx 300$ steps), comparing Vanilla Ctrl ($3\times 3$ BlurPool~\cite{zhang2019making}) with five $D_4$ heads (Flatten on $150$, GAP, Global-6Stat, OrbitPerm, Radial), plus \textbf{three seeds} ($2{,}499$ evals/head) for the three parameter-matched heads.
+(3)~\textbf{Frozen trunks (\texttt{Matched-2B} vs.\ \texttt{2C}):} freezing Flatten and Radial trunks per fold, we refit all five heads under the exact \texttt{2B} budget (\texttt{Matched-2B}, $O(2)$, $\approx 300$ steps) and an 8-view $D_4$ schedule (\texttt{2C}, bs $64$, $\text{lr}=5\times 10^{-4}$, $\text{wd}=10^{-4}$, $50$ ep, $\approx 3{,}450$ steps).
+(4)~\textbf{Sensitivity (\texttt{2D}, Uncertain):} single-seed $D_{16}$ on the $729/104$ split (subset of $833$) and five-fold $D_4$ on Uncertain ($389$).
+
+A standalone script recomputes all tables from saved per-galaxy CSVs: accuracy, macro-$F_1$, unclipped logit NLL ($\operatorname{softplus}(m)-ym$), 10-bin ECE on $[0.5,1]$, \textbf{exact $D_4$ flips} (all 8 grid actions), and \textbf{32-view PIL flips} ($22.5^\circ$ steps $\times$ reflection, mixing stability with interpolation). Contrasts use exact two-sided McNemar $p$-values (Holm-adjusted), fold wins, and \textbf{exact analytical conditional bootstrap $95\%$ CIs} (binomial convolution).
+
+\section{What the Experiments Showed}
+\label{sec:results}
+
+\paragraph{Trunk parity breaks at \texttt{Pool1} (\texttt{2A}).}
+Fig.~\ref{fig:audit}c and Table~\ref{tab:audit} localise the break under exact $D_4$ evaluation. On native $150$, error stays at numerical noise (\texttt{Conv1} $1.07\times 10^{-7}$ to \texttt{GPool} $4.58\times 10^{-7}$ in $D_4$; $8.68\times 10^{-7}$ in $D_{16}$). On padded $151$ with shared weights, \texttt{Conv1} stays exact ($1.07\times 10^{-7}$), then \texttt{Pool1} jumps $2.34\times 10^6\times$ to $24.93\%$ (max $36.13\%$); on the same $N=4$ batch, stride-1 pooling restores $1.20\times 10^{-7}$ ($D_4$) and $1.21\times 10^{-7}$ ($D_{16}$). On $150$, untrained invariant heads keep exact-$D_4$ logit std $\le 1.05\times 10^{-6}$ ($0\%$ flips) vs.\ Flatten's $0.340$ ($12.5\%$ flips, $D_4$) and $0.176$ ($62.5\%$, $D_{16}$), whereas $151$ injects $6.25\times 10^{-4}$--$5.55\times 10^{-2}$ jitter into all heads.
+
+\paragraph{End-to-end trade-off, spatial controls, and 3-seed check (\texttt{2B}).}
+Validation loss plateaued by epoch~60 (Fig.~\ref{fig:conv}a; mean best epochs $37.4$--$49.0$, one fold of GAP and Global-6Stat at $60$/$59$). Over $833$ galaxies (Table~\ref{tab:e2e}, Fig.~\ref{fig:pareto}a), $D_4$ Flatten on $150$ reached $90.88\%$ ($757/833$, near Vanilla Ctrl's $91.84\%$, $p=0.291$) yet flipped \textbf{82/833 ($9.84\%$)} under exact $D_4$ and $131$ ($15.73\%$) across 32 PIL views. GAP eliminated exact flips ($0/833$) at a \textbf{$-10.20\text{ pp}$} cost ($80.67\%$, $p=1.55\times 10^{-10}$, Holm $1.24\times 10^{-9}$, worse in all folds). The three parameter-matched heads ($21{,}974$ params) separate capacity, spatial splitting, and radial order: on seed~0, accuracy climbs from Global-6Stat ($84.63\%$) to non-radial OrbitPerm ($86.07\%$, $+5.40\text{ pp}$ vs.\ GAP, $p=6.68\times 10^{-4}$) to Radial ($88.00\%$, $+7.32\text{ pp}$ vs.\ GAP, $p=1.25\times 10^{-6}$; $+3.36\text{ pp}$ vs.\ Global-6Stat, $p=0.027$, Holm $0.081$). Across \textbf{three seeds ($2{,}499$ evals/head)}, Radial ($87.92\pm 0.49\%$) beats Global-6Stat ($85.23\pm 0.52\%$) on every seed ($+2.68\pm 0.72\text{ pp}$), edges above OrbitPerm ($86.99\pm 0.80\%$, $+0.92\pm 1.02\text{ pp}$), and cuts PIL32 flips from $13.97\pm 0.60\%$ and $8.80\pm 0.30\%$ to \textbf{$5.56\pm 0.14\%$} with zero exact flips (float32 max std $\le 9.8\times 10^{-6}$). Spatial splitting thus recovers most of GAP's accuracy, while radial order adds continuous-$O(2)$ stability.
+
+\paragraph{Frozen-trunk controls separate representation from budget (\texttt{Matched-2B} vs.\ \texttt{2C}).}
+End-to-end, Radial trailed Flatten by $2.88\text{ pp}$ ($p=0.010$). Table~\ref{tab:crossed} and Fig.~\ref{fig:pareto}b show why budget matching is decisive. Under \texttt{2C} ($\approx 3.4\text{k}$ 8-view steps) on the Flatten trunk, Frozen Radial hit \textbf{$91.60\%$ ($763/833$, NLL $0.251$)} with zero exact flips---beating GAP ($+7.32\text{ pp}$, $p=4.36\times 10^{-8}$), Global-6Stat ($+6.24\text{ pp}$, $p=2.28\times 10^{-6}$), and OrbitPerm ($+2.52\text{ pp}$, $p=0.042$, PIL $115\to 57$), and sitting five galaxies above refitted Flatten ($91.00\%$, $91$ flips, NLL $0.351$; CI $[-1.44,+2.64]$, $p=0.644$). Yet holding the \texttt{2B} budget fixed (\texttt{Matched-2B}, $\approx 300$ steps) on that \emph{same} trunk kept Radial at $88.00\%$ ($733/833$, identical to \texttt{2B}; $-3.36\text{ pp}$ below \texttt{Matched-2B} Flatten, $p=0.0020$). The $+3.6\text{ pp}$ jump thus stems from head-fitting budget (as Flatten's NLL worsens $0.217\to 0.351$), confirming the trunk supports radial readout without resolving end-to-end dynamics.
+
+\paragraph{Sensitivity checks ($D_{16}$ and Uncertain).}
+On the $104$-galaxy split (Table~\ref{tab:sensitivity}, single seed), $D_{16}$ Radial matched Flatten ($95/104$, $91.35\%$) with $0$ exact and $1$ PIL flip vs.\ $9$ and $19$ (on $151$, $D_4$ post-padding vs.\ PIL pre-padding: $14$ vs.\ $21$). On Uncertain ($389$, Fig.~\ref{fig:conv}b), per-fold mean $F_1$ stayed at $0.63$--$0.64$, while Radial kept $0.0\%$ exact flips and cut PIL32 flips to $11.0\%$ vs.\ $16.5\%$ (OrbitPerm) and $33.7\%$ (Flatten).
+
+\section{Limitations and Conclusion}
+\label{sec:conclusion}
+
+Five boundaries apply: (1)~this audit covers commit \texttt{90d104b3}~\cite{scaife2021code}, not private checkpoints behind Table~5 of~\cite{scaife2021fanaroff}; (2)~exact invariance holds on $D_4$ in real arithmetic, while non-$90^\circ$ rotations incur interpolation error and float32 jitter; (3)~OOF CIs/McNemar ignore CV overlap, four earlier \texttt{2D} rows use aggregate metrics with per-head LRs, and Uncertain mixes ambiguity with shift; (4)~radial rings suit centred sources; (5)~\texttt{Matched-2B} leaves longer joint runs and deeper trunks open.
+
+Turning a galaxy by $90^\circ$ leaves its class unchanged, yet guaranteeing that in a steerable CNN takes more than equivariant filters. Native $150\times 150$ parity removes the $2.3\times 10^6\times$ pooling break, and an orbit-constant readout removes every exact flip. Global average pooling pays $10.2\text{ pp}$; spatial splitting (OrbitPerm) recovers most of that loss, while radial ordering (Radial) adds continuous-rotation stability across three seeds and hits $763/833$ ($91.6\%$, zero exact flips) given an adequate frozen-trunk budget.
+
+\clearpage
+% ==============================================================================
+% SUPPORTING MATERIAL (EXACTLY 4 PAGES: PAGES 5-8: FIGURES, TABLES, REFERENCES)
+% ==============================================================================
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.95\textwidth]{figures/fig1_morphology_and_layer_audit.pdf}
+  \caption{\textbf{Galaxy morphology and stage-wise exact-$D_4$ trunk audit (\texttt{2A}).} \textbf{(a, b)}~Illustrative log-intensity MiraBest Confident cutouts (edge-darkened FRI vs.\ edge-brightened FRII) with a $K=6$ ring schematic on $150\times 150$ (actual pooling bins act on the $36\times 36$ feature map). \textbf{(c)}~Mean batch-norm relative \emph{exact $D_4$} error across post-ReLU conv/pool stages ($N=16$; $N=4$ for stride-1) with shared untrained weights for both Arch~$D_4$ and Arch~$D_{16}$. Padding $150\to 151$ causes a $2.34\times 10^6\times$ jump at \texttt{Pool1}; removing stride-2 decimation (\texttt{stride-1 ctrl}) restores numerical precision.}
+  \label{fig:audit}
+\end{figure}
+
+\begin{table}[!htbp]
+\centering
+\caption{\textbf{Stage-wise exact-$D_4$ trunk audit (\texttt{2A}) and untrained head check.} Top: mean (max over 7 non-identity $D_4$ transforms at \texttt{GPool}) relative \emph{exact $D_4$} error with shared conv weights ($N=16$; $^\dagger$equal-batch $N=4$ control). Bottom: MLP head parameters and untrained exact-$D_4$ logit std (flip rate) for Arch~$D_4$ and Arch~$D_{16}$ ($N=16$; $^\dagger N=4$ for OrbitPerm).}
+\label{tab:audit}
+\scriptsize
+\setlength{\tabcolsep}{2.4pt}
+\begin{tabular}{@{}llccccc@{}}
+\toprule
+\textbf{Arch} & \textbf{Grid / Stride} & \textbf{Conv1} & \textbf{Pool1} & \textbf{Conv2} & \textbf{Pool2} & \textbf{GPool (Max)} \\
+\midrule
+$D_4$ & $150^2$ ($s=2$) & $1.07\mathrm{e}{-7}$ & $1.19\mathrm{e}{-7}$ & $7.26\mathrm{e}{-7}$ & $4.60\mathrm{e}{-7}$ & $4.58\mathrm{e}{-7}$ ($5.37\mathrm{e}{-7}$) \\
+$D_4$ & $151^2$ (SP, $s=2$) & $1.07\mathrm{e}{-7}$ & $\mathbf{2.49\mathrm{e}{-1}}$ & $2.35\mathrm{e}{-1}$ & $1.68\mathrm{e}{-1}$ & $\mathbf{1.36\mathrm{e}{-1}}$ ($1.96\mathrm{e}{-1}$) \\
+$D_4^\dagger$ & $151^2$ ($s=1$ ctrl) & $1.06\mathrm{e}{-7}$ & $1.20\mathrm{e}{-7}$ & $7.82\mathrm{e}{-7}$ & $4.56\mathrm{e}{-7}$ & $4.53\mathrm{e}{-7}$ ($5.14\mathrm{e}{-7}$) \\
+$D_{16}$ & $150^2$ ($s=2$) & $1.12\mathrm{e}{-7}$ & $1.20\mathrm{e}{-7}$ & $1.39\mathrm{e}{-6}$ & $8.66\mathrm{e}{-7}$ & $8.68\mathrm{e}{-7}$ ($1.03\mathrm{e}{-6}$) \\
+$D_{16}$ & $151^2$ (SP, $s=2$) & $1.12\mathrm{e}{-7}$ & $\mathbf{2.57\mathrm{e}{-1}}$ & $2.23\mathrm{e}{-1}$ & $1.62\mathrm{e}{-1}$ & $\mathbf{1.28\mathrm{e}{-1}}$ ($1.85\mathrm{e}{-1}$) \\
+$D_{16}^\dagger$ & $151^2$ ($s=1$ ctrl) & $1.12\mathrm{e}{-7}$ & $1.21\mathrm{e}{-7}$ & $1.48\mathrm{e}{-6}$ & $8.39\mathrm{e}{-7}$ & $8.54\mathrm{e}{-7}$ ($9.64\mathrm{e}{-7}$) \\
+\bottomrule
+\end{tabular}
+\vspace{4pt}
+
+\setlength{\tabcolsep}{2.4pt}
+\begin{tabular}{@{}lrrcccc@{}}
+\toprule
+\textbf{Head} & \textbf{Dim} & \textbf{Params} & \textbf{$D_4$, 150} & \textbf{$D_4$, 151} & \textbf{$D_{16}$, 150} & \textbf{$D_{16}$, 151} \\
+\midrule
+Flatten & $20{,}736$ & $2{,}498{,}774$ & $0.340\ (12.5\%)$ & $0.333\ (25.0\%)$ & $0.176\ (62.5\%)$ & $0.168\ (43.8\%)$ \\
+GAP & $16$ & $12{,}374$ & $1.95\mathrm{e}{-8}\ (0\%)$ & $6.25\mathrm{e}{-4}\ (0\%)$ & $1.86\mathrm{e}{-8}\ (0\%)$ & $2.00\mathrm{e}{-4}\ (0\%)$ \\
+Global-6Stat & $96$ & $21{,}974$ & $1.05\mathrm{e}{-6}\ (0\%)$ & $5.55\mathrm{e}{-2}\ (0\%)$ & $9.91\mathrm{e}{-7}\ (0\%)$ & $2.22\mathrm{e}{-2}\ (0\%)$ \\
+OrbitPerm$^\dagger$ & $96$ & $21{,}974$ & $6.29\mathrm{e}{-8}\ (0\%)$ & $5.36\mathrm{e}{-3}\ (0\%)$ & $4.07\mathrm{e}{-8}\ (0\%)$ & $3.48\mathrm{e}{-3}\ (0\%)$ \\
+Radial $K=6$ & $96$ & $21{,}974$ & $2.78\mathrm{e}{-7}\ (0\%)$ & $9.54\mathrm{e}{-3}\ (0\%)$ & $1.92\mathrm{e}{-7}\ (0\%)$ & $1.75\mathrm{e}{-2}\ (0\%)$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\clearpage
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.95\textwidth]{figures/fig2_pareto_and_crossed_trunks.pdf}
+  \caption{\textbf{End-to-end accuracy--stability trade-off and frozen-trunk ablations ($N=833$).} \textbf{(a)}~5-fold CV canonical accuracy vs.\ 32-view resampled PIL flip rate (exact $D_4$ flips in parentheses). \textbf{(b)}~Point-range summary ($\pm 1$ fold SE) comparing \texttt{Matched-2B} frozen heads ($\approx 300$ steps, exact \texttt{2B} protocol) against \texttt{2C} 8-view frozen heads ($\approx 3.4\text{k}$ steps) across both trunks. Increasing head-fitting budget lifts Radial from $88.0\%$ to $91.6\%$ ($0$ exact $D_4$ flips).}
+  \label{fig:pareto}
+\end{figure}
+
+\begin{table}[!htbp]
+\centering
+\caption{\textbf{End-to-end 5-fold CV (\texttt{2B}, $N=833$, native $150\times 150$, equal $\text{lr}=10^{-3}$, 60 ep) and 3-seed check.} Top: seed-0 metrics (exact logit NLL, 10-bin ECE on $[0.5,1]$) and 3-seed means ($2{,}499$ evals/head). Bottom: exact analytical conditional bootstrap 95\% CIs, exact McNemar $p$ (Holm-adjusted), discordant wins, and per-fold net wins.}
+\label{tab:e2e}
+\scriptsize
+\setlength{\tabcolsep}{1.8pt}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+\textbf{Model (Seed 0)} & \textbf{Acc ($n$)} & \textbf{$F_1$} & \textbf{NLL} & \textbf{ECE} & \textbf{$D_4$ (\%, Std)} & \textbf{PIL32 (\%, Std)} \\
+\midrule
+Vanilla (Blur+$O_2$) & $91.84\ (765)$ & $0.918$ & $0.239$ & $0.025$ & $111\ (13.3,\ 0.70)$ & $165\ (19.8,\ 0.76)$ \\
+$D_4$ Flatten (150) & $90.88\ (757)$ & $0.909$ & $0.226$ & $0.026$ & $82\ (9.8,\ 0.60)$ & $131\ (15.7,\ 0.70)$ \\
+$D_4$ GAP (Tab.~4) & $80.67\ (672)$ & $0.806$ & $0.446$ & $0.074$ & $\mathbf{0}\ (0.0,\ 0.00)$ & $99\ (11.9,\ 0.20)$ \\
+$D_4$ Global-6Stat & $84.63\ (705)$ & $0.846$ & $0.359$ & $0.020$ & $\mathbf{0}\ (0.0,\ 0.00)$ & $117\ (14.0,\ 0.40)$ \\
+$D_4$ OrbitPerm & $86.07\ (717)$ & $0.860$ & $0.309$ & $0.038$ & $\mathbf{0}\ (0.0,\ 0.00)$ & $71\ (8.5,\ 0.32)$ \\
+$D_4$ Radial ($K=6$) & $\mathbf{88.00\ (733)}$ & $0.879$ & $0.298$ & $0.020$ & $\mathbf{0}\ (0.0,\ 0.00)$ & $\mathbf{47\ (5.6,\ 0.25)}$ \\
+\midrule
+\multicolumn{7}{@{}l}{\textit{3-Seed Mean $\pm$ SD ($2{,}499$ evals):} Glob-6Stat $85.23\pm 0.52\%$ (PIL $13.97\pm 0.60\%$);} \\
+\multicolumn{7}{@{}l}{OrbitPerm $86.99\pm 0.80\%$ ($8.80\pm 0.30\%$); \textbf{Radial} $\mathbf{87.92\pm 0.49\%}$ ($\mathbf{5.56\pm 0.14\%}$); $0$ $D_4$ flips.} \\
+\bottomrule
+\end{tabular}
+\vspace{4pt}
+
+\setlength{\tabcolsep}{1.4pt}
+\begin{tabular}{@{}lccccr@{}}
+\toprule
+\textbf{Contrast} & \textbf{$\Delta$Acc [95\% CI]} & \textbf{$p$ (Holm)} & \textbf{W/L} & \textbf{Fold Wins} & \textbf{$\Delta D_4$/PIL} \\
+\midrule
+GAP$-$Flatten & $-10.20\ [-13.3,-7.2]$ & $1.5\mathrm{e}{-10}\ (1.2\mathrm{e}{-9})$ & $47/132$ & [-9,-18,-21,-15,-22] & $-82/{-32}$ \\
+OrbPerm$-$GAP & $+5.40\ [+2.4,+8.4]$ & $6.7\mathrm{e}{-4}\ (4.0\mathrm{e}{-3})$ & $107/62$ & [+4,+4,+11,+6,+20] & $0/{-28}$ \\
+Radial$-$GAP & $+7.32\ [+4.4,+10.2]$ & $1.3\mathrm{e}{-6}\ (8.8\mathrm{e}{-6})$ & $109/48$ & [+8,+18,+12,+6,+17] & $0/{-52}$ \\
+Radial$-$Glob6 & $+3.36\ [+0.5,+6.2]$ & $0.027\ (0.081)$ & $89/61$ & [+6,+1,+8,+5,+8] & $0/{-70}$ \\
+Radial$-$OrbPerm & $+1.92\ [-0.5,+4.3]$ & $0.133\ (0.266)$ & $58/42$ & [+4,+14,+1,0,-3] & $0/{-24}$ \\
+Radial$-$Flatten & $-2.88\ [-5.0,-0.8]$ & $0.010\ (0.048)$ & $28/52$ & [-1,0,-9,-9,-5] & $-82/{-84}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\clearpage
+
+\begin{table}[!t]
+\centering
+\caption{\textbf{Frozen-trunk ablations (\texttt{Matched-2B} vs.\ \texttt{2C}, $N=833$, exact logit NLL).} All five heads on frozen Flatten- and Radial-trained trunks under \texttt{Matched-2B} ($\approx 300$ steps) vs.\ \texttt{2C} 8-view ($\approx 3.4\text{k}$ steps), plus \texttt{2C} contrasts.}
+\label{tab:crossed}
+\scriptsize
+\renewcommand{\arraystretch}{0.92}
+\setlength{\tabcolsep}{2.2pt}
+\begin{tabular}{@{}llccc|cccc@{}}
+\toprule
+& & \multicolumn{3}{c|}{\textbf{Matched-2B ($\approx 300$ steps)}} & \multicolumn{4}{c}{\textbf{2C 8-view ($\approx 3.4\text{k}$ steps)}} \\
+\textbf{Trunk} & \textbf{Head} & \textbf{Acc (\%)} & \textbf{NLL} & \textbf{$D_4$/PIL} & \textbf{Acc ($n$)} & \textbf{NLL} & \textbf{$D_4$} & \textbf{PIL32} \\
+\midrule
+\multirow{5}{*}{Flatten}
+  & Flatten & $91.36$ & $0.217$ & $94/144$ & $91.00\ (758)$ & $0.351$ & $91$ & $179$ \\
+  & GAP & $83.91$ & $0.474$ & $0/108$ & $84.27\ (702)$ & $0.366$ & $\mathbf{0}$ & $97$ \\
+  & Global-6Stat & $81.99$ & $0.417$ & $0/151$ & $85.35\ (711)$ & $0.342$ & $\mathbf{0}$ & $119$ \\
+  & OrbitPerm & $87.27$ & $0.315$ & $0/93$ & $89.08\ (742)$ & $0.296$ & $\mathbf{0}$ & $115$ \\
+  & \textbf{Radial $K=6$} & $\mathbf{88.00}$ & $0.286$ & $\mathbf{0/59}$ & $\mathbf{91.60\ (763)}$ & $\mathbf{0.251}$ & $\mathbf{0}$ & $\mathbf{57}$ \\
+\midrule
+\multirow{5}{*}{Radial}
+  & Flatten & $89.56$ & $0.270$ & $127/171$ & $88.84\ (740)$ & $0.380$ & $106$ & $202$ \\
+  & GAP & $80.19$ & $0.484$ & $0/129$ & $84.03\ (700)$ & $0.370$ & $\mathbf{0}$ & $87$ \\
+  & Global-6Stat & $79.59$ & $0.452$ & $0/136$ & $86.07\ (717)$ & $0.351$ & $\mathbf{0}$ & $136$ \\
+  & OrbitPerm & $86.19$ & $0.341$ & $0/91$ & $90.04\ (750)$ & $\mathbf{0.275}$ & $\mathbf{0}$ & $97$ \\
+  & \textbf{Radial $K=6$} & $\mathbf{88.24}$ & $0.299$ & $\mathbf{0/45}$ & $89.80\ (748)$ & $0.343$ & $\mathbf{0}$ & $\mathbf{48}$ \\
+\bottomrule
+\end{tabular}
+\vspace{1.5pt}
+
+\setlength{\tabcolsep}{2.1pt}
+\begin{tabular}{@{}llcccr@{}}
+\toprule
+\textbf{Trunk (2C)} & \textbf{Contrast} & \textbf{$\Delta$Acc [95\% CI]} & \textbf{$p$} & \textbf{Fold Wins} & \textbf{$\Delta D_4$/PIL} \\
+\midrule
+Flatten & Radial$-$GAP & $+7.32\ [+4.80,+9.96]$ & $4.4\mathrm{e}{-8}$ & [+9,+8,+16,+11,+17] & $0/{-40}$ \\
+Flatten & Radial$-$Glob6 & $+6.24\ [+3.72,+8.76]$ & $2.3\mathrm{e}{-6}$ & [+14,+3,+14,+8,+13] & $0/{-62}$ \\
+Flatten & Radial$-$OrbPerm & $+2.52\ [+0.24,+4.80]$ & $0.042$ & [+7,+5,+6,-2,+5] & $0/{-58}$ \\
+Flatten & Radial$-$Flatten & $+0.60\ [-1.44,+2.64]$ & $0.644$ & [+1,0,+1,0,+3] & $-91/{-122}$ \\
+Radial & Radial$-$Glob6 & $+3.72\ [+1.20,+6.24]$ & $0.0049$ & [+4,+2,+12,+5,+8] & $0/{-88}$ \\
+Radial & Radial$-$OrbPerm & $-0.24\ [-2.16,+1.68]$ & $0.905$ & [-2,+3,-2,-4,+3] & $0/{-49}$ \\
+\bottomrule
+\end{tabular}
+\vspace{4pt}
+
+\includegraphics[width=0.68\textwidth]{figures/fig3_convergence_and_uncertain.pdf}
+\makeatletter\def\@captype{figure}\makeatother
+\vspace{-4pt}
+\caption{\textbf{Validation convergence (\texttt{2B}) and Uncertain stability ($N=389$).} \textbf{(a)}~Mean 5-fold val loss ($\pm 1$ SE; mean best ep: Flat $37.4$, Van $39.0$, Rad $41.0$, GAP $47.4$ [max $60$], Glob6 $48.2$ [max $59$], OrbP $49.0$ [max $52$]). \textbf{(b)}~Exact $D_4$ and PIL32 flips on Uncertain (5-fold mean).}
+\label{fig:conv}
+\vspace{4pt}
+
+\makeatletter\def\@captype{table}\makeatother
+\caption{\textbf{Sensitivity checks: $104$-galaxy $D_{16}$ split (\texttt{2D}, single seed) and Uncertain ($N=389$, per-fold mean, exact logit NLL).} $^\ddagger$Four earlier \texttt{2D} rows use per-head LRs ($8\mathrm{e}{-4}$--$1.5\mathrm{e}{-3}$, aggregate CSV); on $151$, $D_4$ acts post-padding while PIL rotates pre-padding.}
+\label{tab:sensitivity}
+\scriptsize
+\renewcommand{\arraystretch}{0.92}
+\setlength{\tabcolsep}{2.1pt}
+\begin{tabular}{@{}llcccccc@{}}
+\toprule
+\textbf{Cohort} & \textbf{Model (Grid)} & \textbf{Acc (\%)} & \textbf{$F_1$} & \textbf{NLL} & \textbf{Exact $D_4$} & \textbf{PIL32} & \textbf{PIL Std} \\
+\midrule
+\multirow{5}{*}{Orig.\ (104)}
+  & $D_{16}$ Flatten$^\ddagger$ (151) & $88.5\ (92)$ & $0.884$ & $0.263$ & $14\ (13.5\%)$ & $21\ (20.2\%)$ & $0.522$ \\
+  & $D_{16}$ Flatten$^\ddagger$ (150) & $91.3\ (95)$ & $0.913$ & $0.250$ & $9\ (8.7\%)$ & $19\ (18.3\%)$ & $0.528$ \\
+  & $D_{16}$ GAP$^\ddagger$ (150) & $80.8\ (84)$ & $0.806$ & $0.464$ & $\mathbf{0}\ (0.0\%)$ & $13\ (12.5\%)$ & $0.150$ \\
+  & $D_{16}$ Global-6Stat (150) & $88.5\ (92)$ & $0.884$ & $0.413$ & $\mathbf{0}\ (0.0\%)$ & $7\ (6.7\%)$ & $0.158$ \\
+  & \textbf{$D_{16}$ Radial$^\ddagger$ (150)} & $\mathbf{91.3\ (95)}$ & $0.913$ & $\mathbf{0.248}$ & $\mathbf{0}\ (0.0\%)$ & $\mathbf{1\ (1.0\%)}$ & $\mathbf{0.146}$ \\
+\midrule
+\multirow{6}{*}{Uncert.\ (389)}
+  & Vanilla Ctrl (150) & $62.9$ & $0.628$ & $1.067$ & $25.9\%$ & $37.0\%$ & $0.867$ \\
+  & $D_4$ Flatten (150) & $64.5$ & $0.644$ & $0.995$ & $21.9\%$ & $33.7\%$ & $0.785$ \\
+  & $D_4$ GAP (150) & $63.4$ & $0.633$ & $0.736$ & $\mathbf{0.0\%}$ & $16.2\%$ & $\mathbf{0.239}$ \\
+  & $D_4$ Global-6Stat (150) & $64.3$ & $0.641$ & $\mathbf{0.735}$ & $\mathbf{0.0\%}$ & $24.5\%$ & $0.436$ \\
+  & $D_4$ OrbitPerm (150) & $63.4$ & $0.632$ & $0.815$ & $\mathbf{0.0\%}$ & $16.5\%$ & $0.382$ \\
+  & \textbf{$D_4$ Radial (150)} & $63.3$ & $0.633$ & $0.863$ & $\mathbf{0.0\%}$ & $\mathbf{11.0\%}$ & $0.272$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\clearpage
+\bibliographystyle{splncs04}
+\bibliography{references}
+
+\clearpage
+% ==============================================================================
+% SEPARATE FINAL PAGE (PAGE 9): CONTRIBUTIONS & GENERATIVE AI DECLARATION
+% ==============================================================================
+
+\section*{Author Contributions}
+\addcontentsline{toc}{section}{Author Contributions}
+\noindent\emph{Placeholder member labels aligned with the five-person work plan; replace with agreed member names and sign-off before Moodle submission.}
+
+\begin{itemize}
+  \item \textbf{Member 1:} Claim framing and literature context; proof of Proposition~\ref{prop:readout} ($P_g^\top w = w$, radial/orbit-mask invariance) and stride-2 parity derivation; drafting of Sections~\ref{sec:claim}, \ref{sec:theory}, and \ref{sec:conclusion}.
+  \item \textbf{Member 2:} Audit of commit \texttt{90d104b3} (\texttt{models.py} 155--230, \texttt{main.py} 50--61, 88) and \texttt{e2cnn v0.2.3}'s pooling module; verification of Experiment~\texttt{2A} ($N=16$ and equal-batch $N=4$ stride-1 controls) and clean reproducible code ZIP plus \texttt{README}.
+  \item \textbf{Member 3:} MiraBest dataset and hash audit ($833$ Confident, $389$ Uncertain); verification of 5-fold CV (\texttt{2B}) across all six models (including Global-6Stat and OrbitPerm), plus 3-seed replications and validation trajectories.
+  \item \textbf{Member 4:} Verification of both frozen-trunk protocols (\texttt{Matched-2B} and \texttt{2C} across Flatten- and Radial-trained trunks), \texttt{2D} $D_{16}$ and Uncertain sensitivity checks, and vector figures (Figs.~\ref{fig:audit}--\ref{fig:conv}).
+  \item \textbf{Member 5:} Independent recomputation of Tables~\ref{tab:audit}--\ref{tab:sensitivity} directly from saved per-galaxy CSVs via \texttt{audit\_all\_tables.py} (exact logit NLL, analytical conditional bootstrap CIs, exact McNemar/Holm tests, per-fold mean Uncertain $F_1$); LNCS $4+4+1$ layout, BibTeX verification, and final submission sign-off.
+\end{itemize}
+
+\section*{Generative AI Declaration}
+\addcontentsline{toc}{section}{Generative AI Declaration}
+
+In accordance with UCL COMP0090 assessment guidance, we declare limited use of generative AI tools during preparation of this draft:
+
+\begin{itemize}
+  \item \textbf{Tools \& Versions:} ChatGPT / Codex (GPT-6.2-Sol, OpenAI, \nolinkurl{chatgpt.com}) and Antigravity / Gemini (Google DeepMind, \nolinkurl{deepmind.google}), accessed Nov.\ 2026.
+  \item \textbf{Use:} Assisted with language clarity and LaTeX table formatting, minor Python plotting/debugging support, and an independent review checklist of our draft tables and citations. Research framing, derivations, experimental controls, and conclusions are owned by the five group members.
+  \item \textbf{Verification:} Before Moodle submission, each named member will verify the proofs, scripts, primary citations, and persisted CSV metrics for their assigned component and take shared academic responsibility for the final submission.
+\end{itemize}
+
+\end{document}
