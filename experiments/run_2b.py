@@ -9,6 +9,7 @@ import argparse
 import numpy as np
 import pandas as pd
 import torch
+from tqdm import tqdm
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import run_option2_final as r2f
@@ -117,51 +118,51 @@ def main():
     tables = {n: loadRows(paths[n]) for n in names}
     done = set.intersection(*[set((r['model'], r['fold'], r['seed']) for r in tables[n]) for n in names])
 
-    for offset in seedOffsets:
-        for fold, trIdx, vaIdx, teIdx in splits:
-            if fold not in folds:
-                continue
-            seed = offset + fold * 10 + 1
-            for name in models:
-                ckptFile = checkpointPath(outDir, name, fold, seed)
-                if (name, fold, seed) in done and os.path.exists(ckptFile):
-                    print(f'Skipping {name} fold {fold} seed {seed}, already done')
-                    continue
-                t0 = time.time()
+    #Building the list of all (offset, fold, seed, model) jobs
+    jobs = [(offset, fold, offset + fold * 10 + 1, name, trIdx, vaIdx, teIdx)
+            for offset in seedOffsets
+            for fold, trIdx, vaIdx, teIdx in splits if fold in folds
+            for name in models]
 
-                #Training end to end with the 2B settings, keeping the epoch with the lowest validation loss
-                torch.manual_seed(seed)
-                cls, kwargs = modelSpecs[name]
-                model = cls(**kwargs).to(r2f.DEVICE)
-                model, bestEp, bestLoss, curves = train_with_curves(
-                    model, conf01[trIdx], confLbls[trIdx], confNorm[vaIdx], confLbls[vaIdx],
-                    epochs=epochs, lr=lr, seed=seed, pad_to_151=False)
+    for offset, fold, seed, name, trIdx, vaIdx, teIdx in tqdm(jobs, desc='Training'):
+        ckptFile = checkpointPath(outDir, name, fold, seed)
+        if (name, fold, seed) in done and os.path.exists(ckptFile):
+            continue
+        t0 = time.time()
 
-                #Saving the trained model so Member 4 can reuse the trunk
-                model.eval()
-                torch.save(dict(state_dict={k: v.detach().cpu() for k, v in model.state_dict().items()},
-                                model=name, fold=fold, seed=seed, seed_offset=offset, epochs=epochs, lr=lr,
-                                best_epoch=bestEp, best_val_loss=bestLoss, train_ids=trIdx.tolist(),
-                                val_ids=vaIdx.tolist(), test_ids=teIdx.tolist()), ckptFile)
+        #Training end to end with the 2B settings, keeping the epoch with the lowest validation loss
+        torch.manual_seed(seed)
+        cls, kwargs = modelSpecs[name]
+        model = cls(**kwargs).to(r2f.DEVICE)
+        model, bestEp, bestLoss, curves = train_with_curves(
+            model, conf01[trIdx], confLbls[trIdx], confNorm[vaIdx], confLbls[vaIdx],
+            epochs=epochs, lr=lr, seed=seed, pad_to_151=False)
 
-                #Testing on the held-out fold and on the 389 Uncertain galaxies (canonical, 8 D4 views, 32 resampled views)
-                testRecs, summary = evaluate_per_galaxy(model, confIds[teIdx], fold, name, 'end_to_end',
-                                                        confNorm[teIdx], confViews[teIdx], confLbls[teIdx])
-                uncRecs, _ = evaluate_per_galaxy(model, uncIds, fold, name, 'end_to_end', uncNorm, uncViews, uncLbls)
-                addSeedMd5(testRecs, seed, confMd5)
-                addSeedMd5(uncRecs, seed, uncMd5)
-                for r in testRecs + uncRecs:
-                    r['seed_offset'] = offset
-                for c in curves:
-                    c.update(fold=fold, model=name, seed=seed, seed_offset=offset)
-                best = [dict(fold=fold, model=name, best_epoch=bestEp, best_val_loss=bestLoss, seed=seed, seed_offset=offset)]
+        #Saving the trained model so Member 4 can reuse the trunk
+        model.eval()
+        torch.save(dict(state_dict={k: v.detach().cpu() for k, v in model.state_dict().items()},
+                        model=name, fold=fold, seed=seed, seed_offset=offset, epochs=epochs, lr=lr,
+                        best_epoch=bestEp, best_val_loss=bestLoss, train_ids=trIdx.tolist(),
+                        val_ids=vaIdx.tolist(), test_ids=teIdx.tolist()), ckptFile)
 
-                #Replacing any rows left from an earlier attempt at this run, then rewriting the CSVs
-                for n, newRows in zip(names, [testRecs, uncRecs, best, curves]):
-                    tables[n] = [r for r in tables[n] if (r['model'], r['fold'], r['seed']) != (name, fold, seed)] + newRows
-                    pd.DataFrame(tables[n]).to_csv(paths[n], index=False)
-                print(f"{name} fold {fold} seed {seed}: test acc {summary['acc']:.3f}, "
-                      f'best epoch {bestEp}, {time.time() - t0:.0f}s')
+        #Testing on the held-out fold and on the 389 Uncertain galaxies (canonical, 8 D4 views, 32 resampled views)
+        testRecs, summary = evaluate_per_galaxy(model, confIds[teIdx], fold, name, 'end_to_end',
+                                                confNorm[teIdx], confViews[teIdx], confLbls[teIdx])
+        uncRecs, _ = evaluate_per_galaxy(model, uncIds, fold, name, 'end_to_end', uncNorm, uncViews, uncLbls)
+        addSeedMd5(testRecs, seed, confMd5)
+        addSeedMd5(uncRecs, seed, uncMd5)
+        for r in testRecs + uncRecs:
+            r['seed_offset'] = offset
+        for c in curves:
+            c.update(fold=fold, model=name, seed=seed, seed_offset=offset)
+        best = [dict(fold=fold, model=name, best_epoch=bestEp, best_val_loss=bestLoss, seed=seed, seed_offset=offset)]
+
+        #Replacing any rows left from an earlier attempt at this run, then rewriting the CSVs
+        for n, newRows in zip(names, [testRecs, uncRecs, best, curves]):
+            tables[n] = [r for r in tables[n] if (r['model'], r['fold'], r['seed']) != (name, fold, seed)] + newRows
+            pd.DataFrame(tables[n]).to_csv(paths[n], index=False)
+        tqdm.write(f"{name} fold {fold} seed {seed}: test acc {summary['acc']:.3f}, "
+                   f'best epoch {bestEp}, {time.time() - t0:.0f}s')
 
     #Printing the test accuracy of each model for each seed offset
     df = pd.DataFrame(tables['predictions_2b'])
