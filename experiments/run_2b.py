@@ -69,23 +69,28 @@ def loadRows(path):
 
 
 def main():
+    #--device for the cpu fallback, --smoke for a quick 1 model, 1 fold, 2 epoch test before the overnight run
     parser = argparse.ArgumentParser()
-    parser.add_argument('--models', nargs='+', choices=list(modelSpecs), default=list(modelSpecs))
-    parser.add_argument('--folds', nargs='+', type=int, choices=range(5), default=list(range(5)))
-    parser.add_argument('--seed-offsets', nargs='+', type=int, default=[0, 1000, 2000])
-    parser.add_argument('--epochs', type=int, default=60)
     parser.add_argument('--device', default='auto', choices=['auto', 'cpu', 'cuda', 'mps'])
-    parser.add_argument('--out-dir', default='results/2b')
-    parser.add_argument('--data-dir', default='data/mirabest')
-    parser.add_argument('--no-checkpoints', action='store_true')
+    parser.add_argument('--smoke', action='store_true')
     args = parser.parse_args()
+
+    #The full run: all 6 models, 5 folds, 3 seeds, 60 epochs
+    models = list(modelSpecs)
+    folds = list(range(5))
+    seedOffsets = [0, 1000, 2000]
+    epochs = 60
+    outDir = 'results/2b'
+    if args.smoke:
+        models, folds, seedOffsets, epochs, outDir = ['D4_GAP'], [0], [0], 2, 'results/smoke'
+
     #The shared training code reads the device from run_option2_final
     r2f.DEVICE = pickDevice(args.device)
     print(f'Using {r2f.DEVICE}')
-    os.makedirs(os.path.join(args.out_dir, 'checkpoints'), exist_ok=True)
+    os.makedirs(os.path.join(outDir, 'checkpoints'), exist_ok=True)
 
     #Loading the Confident and Uncertain galaxies and hashing every image
-    subsets = loadSubsets(args.data_dir)
+    subsets = loadSubsets('data/mirabest')
     confImgs, confLbls, _ = subsets['confident']
     uncImgs, uncLbls, _ = subsets['uncertain']
     confIds = np.arange(len(confImgs), dtype=np.int64)
@@ -104,22 +109,22 @@ def main():
 
     #Making the shared folds and saving them for Member 4
     splits = makeSplits(confLbls)
-    writeSplitsCsv(os.path.join(args.out_dir, 'splits.csv'), splits, confLbls, confMd5)
+    writeSplitsCsv(os.path.join(outDir, 'splits.csv'), splits, confLbls, confMd5)
 
     #Loading anything already written so a stopped run carries on where it left off
     names = ['predictions_2b', 'predictions_uncertain', 'best_epochs', 'curves']
-    paths = {n: os.path.join(args.out_dir, f'{n}.csv') for n in names}
+    paths = {n: os.path.join(outDir, f'{n}.csv') for n in names}
     tables = {n: loadRows(paths[n]) for n in names}
     done = set.intersection(*[set((r['model'], r['fold'], r['seed']) for r in tables[n]) for n in names])
 
-    for offset in args.seed_offsets:
+    for offset in seedOffsets:
         for fold, trIdx, vaIdx, teIdx in splits:
-            if fold not in args.folds:
+            if fold not in folds:
                 continue
             seed = offset + fold * 10 + 1
-            for name in args.models:
-                ckptFile = checkpointPath(args.out_dir, name, fold, seed)
-                if (name, fold, seed) in done and (args.no_checkpoints or os.path.exists(ckptFile)):
+            for name in models:
+                ckptFile = checkpointPath(outDir, name, fold, seed)
+                if (name, fold, seed) in done and os.path.exists(ckptFile):
                     print(f'Skipping {name} fold {fold} seed {seed}, already done')
                     continue
                 t0 = time.time()
@@ -130,13 +135,14 @@ def main():
                 model = cls(**kwargs).to(r2f.DEVICE)
                 model, bestEp, bestLoss, curves = train_with_curves(
                     model, conf01[trIdx], confLbls[trIdx], confNorm[vaIdx], confLbls[vaIdx],
-                    epochs=args.epochs, lr=lr, seed=seed, pad_to_151=False)
-                if not args.no_checkpoints:
-                    model.eval()
-                    torch.save(dict(state_dict={k: v.detach().cpu() for k, v in model.state_dict().items()},
-                                    model=name, fold=fold, seed=seed, seed_offset=offset, epochs=args.epochs, lr=lr,
-                                    best_epoch=bestEp, best_val_loss=bestLoss, train_ids=trIdx.tolist(),
-                                    val_ids=vaIdx.tolist(), test_ids=teIdx.tolist()), ckptFile)
+                    epochs=epochs, lr=lr, seed=seed, pad_to_151=False)
+
+                #Saving the trained model so Member 4 can reuse the trunk
+                model.eval()
+                torch.save(dict(state_dict={k: v.detach().cpu() for k, v in model.state_dict().items()},
+                                model=name, fold=fold, seed=seed, seed_offset=offset, epochs=epochs, lr=lr,
+                                best_epoch=bestEp, best_val_loss=bestLoss, train_ids=trIdx.tolist(),
+                                val_ids=vaIdx.tolist(), test_ids=teIdx.tolist()), ckptFile)
 
                 #Testing on the held-out fold and on the 389 Uncertain galaxies (canonical, 8 D4 views, 32 resampled views)
                 testRecs, summary = evaluate_per_galaxy(model, confIds[teIdx], fold, name, 'end_to_end',

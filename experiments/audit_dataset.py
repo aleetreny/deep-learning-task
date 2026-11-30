@@ -34,15 +34,15 @@ def classCounts(lbls):
 
 
 def main():
+    #--download only on the first run, to fetch the data into data/mirabest
     parser = argparse.ArgumentParser()
-    parser.add_argument('--data-dir', default='data/mirabest')
-    parser.add_argument('--out-dir', default='results')
     parser.add_argument('--download', action='store_true')
     args = parser.parse_args()
-    os.makedirs(args.out_dir, exist_ok=True)
+    outDir = 'results'
+    os.makedirs(outDir, exist_ok=True)
 
     #Loading both subsets and hashing every image
-    subsets = loadSubsets(args.data_dir, args.download)
+    subsets = loadSubsets('data/mirabest', args.download)
     md5s = {name: imageMd5s(s[0]) for name, s in subsets.items()}
     checks = {}
     report = {}
@@ -75,7 +75,7 @@ def main():
     #Making the 5 folds and checking roles, class balance and test-fold coverage
     lbls = subsets['confident'][1]
     splits = makeSplits(lbls)
-    writeSplitsCsv(os.path.join(args.out_dir, 'splits.csv'), splits, lbls, md5s['confident'])
+    writeSplitsCsv(os.path.join(outDir, 'splits.csv'), splits, lbls, md5s['confident'])
     testCount = np.zeros(len(lbls), dtype=int)
     disjoint = True
     balanced = True
@@ -115,9 +115,9 @@ def main():
     for k, v in checks.items():
         print(f"  [{'PASS' if v else 'FAIL'}] {k}")
     report['checks'] = checks
-    with open(os.path.join(args.out_dir, 'dataset_audit.json'), 'w') as f:
+    with open(os.path.join(outDir, 'dataset_audit.json'), 'w') as f:
         json.dump(report, f, indent=2)
-    print(f'Wrote splits.csv and dataset_audit.json to {args.out_dir}')
+    print(f'Wrote splits.csv and dataset_audit.json to {outDir}')
     return 0 if all(checks.values()) else 1
 
 

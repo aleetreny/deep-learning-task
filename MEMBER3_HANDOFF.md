@@ -1,8 +1,8 @@
 # Member 3 handoff (branch `person_3`)
 
 ## What's on this branch
-- `experiments/run_2b.py` does all of my part in one script. It trains the 6 models end to end on the 5 shared folds for seed offsets 0, 1000 and 2000 (seed = offset + 10*fold + 1, 60 epochs, lr 1e-3, same settings as the original 2B run). Each model is tested on its test fold and on the 389 Uncertain galaxies, and its checkpoint is saved. Output goes to `results/2b/`. If it stops, run the same command again and it skips the finished trainings.
-- `experiments/audit_dataset.py` checks the data and folds: 833 Confident, 389 Uncertain, 1,222 unique images, no duplicates or overlap, FRI/FRII balance per fold and role, every galaxy in exactly one test fold, and folds/labels matching the committed CSVs.
+- `experiments/run_2b.py` does all of my part in one script. It trains the 6 models end to end on the 5 shared folds for seed offsets 0, 1000 and 2000 (seed = offset + 10*fold + 1, 60 epochs, lr 1e-3, same settings as the original 2B run). Each model is tested on its test fold and on the 389 Uncertain galaxies, and its checkpoint is saved. Output goes to `results/2b/`. If it stops, run it again and it skips the finished trainings. `--smoke` runs a quick 1 model, 1 fold, 2 epoch version into `results/smoke/`; `--device` picks cpu/cuda/mps (default auto, falls back to cpu).
+- `experiments/audit_dataset.py` checks the data and folds: 833 Confident, 389 Uncertain, 1,222 unique images, no duplicates or overlap, FRI/FRII balance per fold and role, every galaxy in exactly one test fold, and folds/labels matching the committed CSVs. Use `--download` on the first run only.
 - `experiments/splits.py` has the fold code (same sklearn calls and seeds as before) and the md5 helpers.
 - `experiments/compare_runs.py` compares a new predictions CSV with the committed one.
 - The existing scripts (`run_option2_final.py`, `run_p1_controls.py`, `run_p1_multiseed.py`) are unchanged. `run_2b.py` imports their models and training code.
@@ -20,10 +20,10 @@ Then, always from the repo root:
 ```powershell
 python experiments/audit_all_tables.py            # sanity check on the committed CSVs
 python experiments/audit_dataset.py --download    # every check should PASS (--download only the first time)
-python experiments/run_2b.py --models D4_GAP --folds 0 --epochs 2 --seed-offsets 0 --out-dir results/smoke
+python experiments/run_2b.py --smoke              # quick test: 1 model, 1 fold, 2 epochs
 python experiments/run_2b.py                      # full run, 6 models x 5 folds x 3 seeds = 90 trainings
 ```
-To spread the full run over several nights, use `--folds 0 1` one night and `--folds 2 3 4` the next, with the same out-dir. The CSVs are rewritten after every training, so a crash loses at most one. Time the smoke test first to estimate. The precomputed rotated views need about 4 GB of memory. If the download URL in `MiraBest.py` is dead, get `batches.tar.gz` from https://zenodo.org/records/4288837 and extract it so `data/mirabest/batches/data_batch_1` exists.
+The full run resumes if it stops, so if a night isn't enough just run it again the next night and it carries on. The CSVs are rewritten after every training, so a crash loses at most one. Time the smoke test first to estimate. The precomputed rotated views need about 4 GB of memory. If the download URL in `MiraBest.py` is dead, get `batches.tar.gz` from https://zenodo.org/records/4288837 and extract it so `data/mirabest/batches/data_batch_1` exists.
 
 ## For Member 4
 - Use `results/2b/splits.csv` (columns `galaxy_id, md5, label, fold, role`, role is train/val/test). The existing scripts build the same folds, and `audit_dataset.py` checks this.
