@@ -37,3 +37,7 @@ paper/*.fls
 paper/*.fdb_latexmk
 paper/*.synctex.gz
 paper/page_previews/
+
+# Trained checkpoints (large; share via Drive, not git) and smoke-test outputs
+**/checkpoints/
+results/smoke/

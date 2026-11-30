@@ -6,10 +6,14 @@ mechanistic invariant-readout contrast across all 5 stratified folds (N=833/seed
   - D4_Radial_K6    (96 dims, 21,974 params — 6 concentric radial ring means)
 Combined with seed_offset=0 (final_2b + p1_2b_orbitperm), yields 3 full independent seeds
 x 5 folds = 15 folds (2,499 galaxy evaluations per readout) under identical protocol.
+
+Options (defaults reproduce the original run): --seed-offsets, --folds, --epochs, --models,
+--out-dir, --data-dir, --device, --save-checkpoints/--no-save-checkpoints.
 """
 import os
 import sys
 import time
+import argparse
 import warnings
 import numpy as np
 import pandas as pd
@@ -20,55 +24,92 @@ warnings.filterwarnings("ignore")
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from MiraBest import MBFRConfident
+import run_option2_final as r2f
+import run_p1_controls as p1c
 from run_option2_final import (
     DEVICE, OUT_DIR, DNSteerableLeNetFinal,
     to_raw_01, to_norm_tensor, precompute_d16_orbits_pil, train_with_curves,
 )
 from run_p1_controls import DNSteerableLeNetExtended, evaluate_per_galaxy_full
+from splits import make_splits, image_md5s, write_splits_csv, append_seed_md5
+
+MULTISEED_MODEL_NAMES = ["D4_Global6Stat", "D4_OrbitPerm_K6", "D4_Radial_K6"]
 
 
-def main():
+def parse_args(argv=None):
+    p = argparse.ArgumentParser(description="Multi-seed replication of the 3 invariant readouts (5-fold CV).")
+    p.add_argument("--data-dir", default="data/mirabest", help="MiraBest root (default: data/mirabest, relative to cwd)")
+    p.add_argument("--out-dir", default=OUT_DIR, help=f"output directory (default: {OUT_DIR})")
+    p.add_argument("--seed-offsets", type=int, nargs="+", default=[1000, 2000],
+                   help="seed = seed_offset + fold*10 + 1 (default: 1000 2000)")
+    p.add_argument("--folds", type=int, nargs="+", choices=range(5), default=None, help="fold indices to run (default: all 5)")
+    p.add_argument("--epochs", type=int, default=60, help="end-to-end epochs (default: 60)")
+    p.add_argument("--models", nargs="+", choices=MULTISEED_MODEL_NAMES, default=None, help="models (default: all 3)")
+    p.add_argument("--device", default="auto", choices=["auto", "cpu", "cuda", "mps"])
+    p.add_argument("--save-checkpoints", dest="save_checkpoints", action="store_true", default=True)
+    p.add_argument("--no-save-checkpoints", dest="save_checkpoints", action="store_false")
+    return p.parse_args(argv)
+
+
+def main(argv=None):
+    global DEVICE, OUT_DIR
+    args = parse_args(argv)
+    OUT_DIR = args.out_dir
+    DEVICE = r2f.set_device(args.device, p1c)
+    run_folds = set(range(5)) if args.folds is None else set(args.folds)
+
     t0 = time.time()
     os.makedirs(OUT_DIR, exist_ok=True)
 
-    tr_ds = MBFRConfident("data/mirabest", train=True, download=False)
-    te_ds = MBFRConfident("data/mirabest", train=False, download=False)
+    tr_ds = MBFRConfident(args.data_dir, train=True, download=False)
+    te_ds = MBFRConfident(args.data_dir, train=False, download=False)
     all_imgs = np.concatenate([tr_ds.data[:, :, :, 0], te_ds.data[:, :, :, 0]], axis=0)
     all_lbls = np.concatenate([np.array(tr_ds.targets, dtype=np.int64), np.array(te_ds.targets, dtype=np.int64)], axis=0)
     all_ids = np.arange(len(all_imgs), dtype=np.int64)
+    conf_md5 = image_md5s(all_imgs)
 
     all_01 = to_raw_01(all_imgs)
     all_norm150 = to_norm_tensor(all_01, pad_to_151=False)
     all_d16_150 = precompute_d16_orbits_pil(all_imgs, pad_to_151=False)
 
-    skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+    # Outer 5-fold + inner train/val split (shared helper: experiments/splits.py)
+    cv_splits = make_splits(all_lbls, X=all_imgs)
+    write_splits_csv(os.path.join(OUT_DIR, "splits.csv"), cv_splits, all_lbls, conf_md5)
     specs = [
         ("D4_Global6Stat",  lambda: DNSteerableLeNetFinal(4, 150, "global6stat")),
         ("D4_OrbitPerm_K6", lambda: DNSteerableLeNetExtended(4, 150, "orbitperm", n_rings=6)),
         ("D4_Radial_K6",    lambda: DNSteerableLeNetFinal(4, 150, "radial", n_rings=6)),
     ]
+    if args.models is not None:
+        specs = [s for s in specs if s[0] in args.models]
 
     out_csv = os.path.join(OUT_DIR, "p1_multiseed_predictions.csv")
     all_recs = []
 
-    for seed_offset in [1000, 2000]:
+    for seed_offset in args.seed_offsets:
         print(f"\n{'='*90}\nMULTI-SEED REPLICATION: seed_offset={seed_offset}\n{'='*90}", flush=True)
-        for fold, (tr_val_idx, te_idx) in enumerate(skf.split(all_imgs, all_lbls)):
+        for fold, tr_idx, va_idx, te_idx in cv_splits:
+            if fold not in run_folds:
+                continue
             ft0 = time.time()
-            sss = StratifiedShuffleSplit(n_splits=1, test_size=0.18, random_state=100 + fold)
-            sub_tr, sub_va = next(sss.split(all_imgs[tr_val_idx], all_lbls[tr_val_idx]))
-            tr_idx = tr_val_idx[sub_tr]
-            va_idx = tr_val_idx[sub_va]
             seed = seed_offset + fold * 10 + 1
 
             line_parts = []
             for mname, ctor in specs:
                 torch.manual_seed(seed)
                 m = ctor().to(DEVICE)
-                m, bep, _, _ = train_with_curves(
+                m, bep, bvloss, _ = train_with_curves(
                     m, all_01[tr_idx], all_lbls[tr_idx], all_norm150[va_idx], all_lbls[va_idx],
-                    epochs=60, lr=1e-3, seed=seed, pad_to_151=False
+                    epochs=args.epochs, lr=1e-3, seed=seed, pad_to_151=False
                 )
+                if args.save_checkpoints:
+                    r2f.save_checkpoint(
+                        m, OUT_DIR, mname, fold, seed, bep, bvloss,
+                        r2f.model_config(m, lr=1e-3, epochs=args.epochs, pad_to_151=False),
+                        extra=dict(seed_offset=int(seed_offset),
+                                   train_ids=[int(i) for i in tr_idx], val_ids=[int(i) for i in va_idx],
+                                   test_ids=[int(i) for i in te_idx]),
+                    )
                 recs = evaluate_per_galaxy_full(
                     m, all_ids[te_idx], fold, mname, "end_to_end",
                     all_norm150[te_idx], all_d16_150[te_idx], all_lbls[te_idx], save_d16_margins=True
@@ -76,6 +117,7 @@ def main():
                 for r in recs:
                     r["seed_offset"] = seed_offset
                     r["best_epoch"] = bep
+                append_seed_md5(recs, seed, conf_md5)
                 all_recs.extend(recs)
                 acc = np.mean([r["correct"] for r in recs]) * 100
                 line_parts.append(f"{mname}={acc:.1f}%")
@@ -84,7 +126,7 @@ def main():
             print(f"  seed+{seed_offset} fold {fold+1}/5: {' | '.join(line_parts)} ({time.time()-ft0:.1f}s)", flush=True)
 
     df = pd.DataFrame(all_recs)
-    print("\n=== MULTI-SEED SUMMARY (Offsets 1000 & 2000) ===", flush=True)
+    print(f"\n=== MULTI-SEED SUMMARY (Offsets {' & '.join(str(s) for s in args.seed_offsets)}) ===", flush=True)
     for (so, m), g in df.groupby(["seed_offset", "model"]):
         print(f"  seed+{so:4d} | {m:18s}: {int(g['correct'].sum()):3d}/{len(g)} ({g['correct'].mean()*100:5.2f}%) "
               f"D4={int(g['d4_flipped'].sum()):2d} PIL32={int(g['d16_flipped'].sum()):3d}", flush=True)

@@ -21,10 +21,14 @@ Directly addresses every P1 critique from the independent GPT-6.2-Sol audit:
               protocol (60 epochs, continuous O(2) bilinear aug, bs=110, lr=1e-3, wd=1e-5,
               identical ~300 updates) — changing ONLY whether the trunk is frozen!
         Saves per-galaxy CSVs including canonical margins, all 8 D4 margins, and all 32 PIL margins.
+
+Run options (defaults reproduce the original run): --out-dir, --data-dir, --folds, --epochs, --device,
+--skip-2a, --save-checkpoints/--no-save-checkpoints. See MEMBER3_HANDOFF.md.
 """
 import os
 import sys
 import time
+import argparse
 import warnings
 import numpy as np
 import pandas as pd
@@ -37,13 +41,17 @@ warnings.filterwarnings("ignore")
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from MiraBest import MBFRConfident, MBFRUncertain
+import run_option2_final as r2f
 from run_option2_final import (
     DEVICE, OUT_DIR, DATAMEAN, DATATSTD,
     DNSteerableLeNetFinal, RadialRingPool2d, Global6StatPool2d,
     apply_d4_exact, to_raw_01, to_norm_tensor, gpu_rotate_batch,
     precompute_d16_orbits_pil, train_with_curves,
 )
+from splits import make_splits, image_md5s, write_splits_csv, append_seed_md5
 from e2cnn import gspaces, nn as e2nn
+
+COMMITTED_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "final_option2")
 
 
 class OrbitPermPool2d(nn.Module):
@@ -373,14 +381,34 @@ def run_2c_orbitperm_on_trunk(trained_trunk_model, trunk_name, fold, gal_ids_te,
     )
 
 
-def main():
+def parse_args(argv=None):
+    p = argparse.ArgumentParser(description="P1 controls: N=4 audit, OrbitPerm K=6 5-fold CV, 2C OrbitPerm, Matched-2B frozen control.")
+    p.add_argument("--data-dir", default="data/mirabest", help="MiraBest root (default: data/mirabest, relative to cwd)")
+    p.add_argument("--out-dir", default=OUT_DIR, help=f"output directory (default: {OUT_DIR})")
+    p.add_argument("--folds", type=int, nargs="+", choices=range(5), default=None, help="fold indices to run (default: all 5)")
+    p.add_argument("--epochs", type=int, default=60,
+                   help="epochs for end-to-end training and the Matched-2B frozen control (default: 60)")
+    p.add_argument("--device", default="auto", choices=["auto", "cpu", "cuda", "mps"])
+    p.add_argument("--skip-2a", action="store_true", help="skip the P1-0 equal-batch N=4 audit")
+    p.add_argument("--save-checkpoints", dest="save_checkpoints", action="store_true", default=True)
+    p.add_argument("--no-save-checkpoints", dest="save_checkpoints", action="store_false")
+    return p.parse_args(argv)
+
+
+def main(argv=None):
+    global DEVICE, OUT_DIR
+    args = parse_args(argv)
+    OUT_DIR = args.out_dir
+    DEVICE = r2f.set_device(args.device)
+    run_folds = set(range(5)) if args.folds is None else set(args.folds)
+
     t0 = time.time()
     os.makedirs(OUT_DIR, exist_ok=True)
 
-    tr_ds = MBFRConfident("data/mirabest", train=True, download=False)
-    te_ds = MBFRConfident("data/mirabest", train=False, download=False)
-    un_tr = MBFRUncertain("data/mirabest", train=True, download=False)
-    un_te = MBFRUncertain("data/mirabest", train=False, download=False)
+    tr_ds = MBFRConfident(args.data_dir, train=True, download=False)
+    te_ds = MBFRConfident(args.data_dir, train=False, download=False)
+    un_tr = MBFRUncertain(args.data_dir, train=True, download=False)
+    un_te = MBFRUncertain(args.data_dir, train=False, download=False)
 
     tr_imgs, tr_lbls = tr_ds.data[:, :, :, 0], np.array(tr_ds.targets, dtype=np.int64)
     te_imgs, te_lbls = te_ds.data[:, :, :, 0], np.array(te_ds.targets, dtype=np.int64)
@@ -390,9 +418,13 @@ def main():
     unc_imgs = np.concatenate([un_tr.data[:, :, :, 0], un_te.data[:, :, :, 0]], axis=0)
     unc_lbls = np.concatenate([np.array(un_tr.targets, dtype=np.int64), np.array(un_te.targets, dtype=np.int64)], axis=0)
     unc_ids = np.arange(len(unc_imgs), dtype=np.int64)
+    conf_md5 = image_md5s(all_imgs)
+    unc_md5 = image_md5s(unc_imgs)
 
     # P1-0: Equal-batch N=4 audit (skip if already written cleanly)
-    if not os.path.exists(os.path.join(OUT_DIR, "p1_2a_equal_n4_audit.csv")):
+    if args.skip_2a:
+        print("P1-0 skipped (--skip-2a).", flush=True)
+    elif not os.path.exists(os.path.join(OUT_DIR, "p1_2a_equal_n4_audit.csv")):
         run_p1_equal_n4_audit(te_imgs)
     else:
         print("P1-0 already saved cleanly at p1_2a_equal_n4_audit.csv, skipping.", flush=True)
@@ -407,7 +439,9 @@ def main():
     unc_d16_150 = precompute_d16_orbits_pil(unc_imgs, pad_to_151=False)
     print(f"Precomputation done in {time.time() - tp:.1f}s", flush=True)
 
-    skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+    # Outer 5-fold + inner train/val split (shared helper: experiments/splits.py)
+    cv_splits = make_splits(all_lbls, X=all_imgs)
+    write_splits_csv(os.path.join(OUT_DIR, "splits.csv"), cv_splits, all_lbls, conf_md5)
 
     # Resume cleanly from any already-completed folds on disk!
     def load_if_exists(fname):
@@ -425,17 +459,23 @@ def main():
     done_folds = set(r["fold"] for r in matched2b_frozen_recs) if matched2b_frozen_recs else set()
     print(f"Resuming P1-1 & P1-2 (already completed folds: {sorted(done_folds)})", flush=True)
 
-    df_2b_ref = pd.read_csv(os.path.join(OUT_DIR, "final_2b_galaxy_predictions.csv"))
+    # 2B reference for the trunk check: this run's out-dir if present, else the committed CSV
+    p_2b_ref = os.path.join(OUT_DIR, "final_2b_galaxy_predictions.csv")
+    if not os.path.exists(p_2b_ref):
+        p_2b_ref = os.path.join(COMMITTED_DIR, "final_2b_galaxy_predictions.csv")
+    df_2b_ref = pd.read_csv(p_2b_ref)
 
-    for fold, (tr_val_idx, te_idx) in enumerate(skf.split(all_imgs, all_lbls)):
+    def ckpt_extra(tr_idx, va_idx, te_idx):
+        return dict(train_ids=[int(i) for i in tr_idx], val_ids=[int(i) for i in va_idx],
+                    test_ids=[int(i) for i in te_idx])
+
+    for fold, tr_idx, va_idx, te_idx in cv_splits:
+        if fold not in run_folds:
+            continue
         if fold in done_folds:
             print(f"  Skipping already-completed fold {fold+1}/5", flush=True)
             continue
         ft0 = time.time()
-        sss = StratifiedShuffleSplit(n_splits=1, test_size=0.18, random_state=100 + fold)
-        sub_tr, sub_va = next(sss.split(all_imgs[tr_val_idx], all_lbls[tr_val_idx]))
-        tr_idx = tr_val_idx[sub_tr]
-        va_idx = tr_val_idx[sub_va]
         seed = fold * 10 + 1
 
         # 1. Train D4_OrbitPerm_K6 E2E (exact 2B protocol!)
@@ -443,8 +483,14 @@ def main():
         m_orb = DNSteerableLeNetExtended(N=4, imsize=150, head_type="orbitperm", n_rings=6).to(DEVICE)
         m_orb, bep, bvloss, curves = train_with_curves(
             m_orb, all_01[tr_idx], all_lbls[tr_idx], all_norm150[va_idx], all_lbls[va_idx],
-            epochs=60, lr=1e-3, seed=seed, pad_to_151=False
+            epochs=args.epochs, lr=1e-3, seed=seed, pad_to_151=False
         )
+        if args.save_checkpoints:
+            r2f.save_checkpoint(
+                m_orb, OUT_DIR, "D4_OrbitPerm_K6", fold, seed, bep, bvloss,
+                r2f.model_config(m_orb, lr=1e-3, epochs=args.epochs, pad_to_151=False),
+                extra=ckpt_extra(tr_idx, va_idx, te_idx),
+            )
         for c in curves:
             c["fold"] = fold
             c["model"] = "D4_OrbitPerm_K6"
@@ -454,26 +500,35 @@ def main():
             m_orb, all_ids[te_idx], fold, "D4_OrbitPerm_K6", "end_to_end",
             all_norm150[te_idx], all_d16_150[te_idx], all_lbls[te_idx], save_d16_margins=True
         )
-        orbitperm_e2e_recs.extend(recs_orb)
+        orbitperm_e2e_recs.extend(append_seed_md5(recs_orb, seed, conf_md5))
         u_recs_orb = evaluate_per_galaxy_full(
             m_orb, unc_ids, fold, "D4_OrbitPerm_K6", "end_to_end",
             unc_norm150, unc_d16_150, unc_lbls, save_d16_margins=False
         )
-        orbitperm_unc_recs.extend(u_recs_orb)
+        orbitperm_unc_recs.extend(append_seed_md5(u_recs_orb, seed, unc_md5))
 
         # 2. Reproduce exact seed Flatten & Radial trunks for 2C + Matched-2B Frozen Control
         torch.manual_seed(seed)
         m_flat = DNSteerableLeNetFinal(N=4, imsize=150, head_type="flatten").to(DEVICE)
-        m_flat, _, _, _ = train_with_curves(
+        m_flat, bep_flat, bvl_flat, _ = train_with_curves(
             m_flat, all_01[tr_idx], all_lbls[tr_idx], all_norm150[va_idx], all_lbls[va_idx],
-            epochs=60, lr=1e-3, seed=seed, pad_to_151=False
+            epochs=args.epochs, lr=1e-3, seed=seed, pad_to_151=False
         )
         torch.manual_seed(seed)
         m_rad = DNSteerableLeNetFinal(N=4, imsize=150, head_type="radial", n_rings=6).to(DEVICE)
-        m_rad, _, _, _ = train_with_curves(
+        m_rad, bep_rad, bvl_rad, _ = train_with_curves(
             m_rad, all_01[tr_idx], all_lbls[tr_idx], all_norm150[va_idx], all_lbls[va_idx],
-            epochs=60, lr=1e-3, seed=seed, pad_to_151=False
+            epochs=args.epochs, lr=1e-3, seed=seed, pad_to_151=False
         )
+        if args.save_checkpoints:
+            # Same names as the 2B checkpoints; never overwrite one that run_option2_final.py already saved.
+            for mk, mname, bep_k, bvl_k in [(m_flat, "D4_Flatten", bep_flat, bvl_flat),
+                                            (m_rad, "D4_Radial_K6", bep_rad, bvl_rad)]:
+                r2f.save_checkpoint(
+                    mk, OUT_DIR, mname, fold, seed, bep_k, bvl_k,
+                    r2f.model_config(mk, lr=1e-3, epochs=args.epochs, pad_to_151=False),
+                    extra=ckpt_extra(tr_idx, va_idx, te_idx), overwrite=False,
+                )
 
         # Verify trunk match against persisted 2B Flatten & Radial
         for mchk, mname in [(m_flat, "D4_Flatten"), (m_rad, "D4_Radial_K6")]:
@@ -486,31 +541,31 @@ def main():
 
         # 3. Complete 2C (8-view exact D4) for OrbitPerm on BOTH trunks
         for tname, tmod in [("flatten_trained_trunk", m_flat), ("radial_trained_trunk", m_rad)]:
-            orbitperm_2c_recs.extend(
+            orbitperm_2c_recs.extend(append_seed_md5(
                 run_2c_orbitperm_on_trunk(
                     tmod, tname, fold, all_ids[te_idx],
                     all_norm150[tr_idx], all_lbls[tr_idx],
                     all_norm150[va_idx], all_lbls[va_idx],
                     all_norm150[te_idx], all_d16_150[te_idx], all_lbls[te_idx],
                     seed=seed
-                )
-            )
+                ), seed, conf_md5
+            ))
 
         # 4. Protocol-Matched Frozen-Trunk Control (5x faster shared frozen trunk forward!)
         for tname, tmod in [("flatten_trained_trunk", m_flat), ("radial_trained_trunk", m_rad)]:
             res_map = train_all_frozen_heads_matched_2b(
                 tmod, all_01[tr_idx], all_lbls[tr_idx],
                 all_norm150[va_idx], all_lbls[va_idx],
-                epochs=60, lr=1e-3, wd=1e-5, bs=110, seed=seed
+                epochs=args.epochs, lr=1e-3, wd=1e-5, bs=110, seed=seed
             )
             for htype, (m_f, fbep, fbv) in res_map.items():
                 matched2b_best_ep.append(dict(fold=fold, trunk_source=tname, model=f"Matched2B_{htype}", best_epoch=fbep, best_val_loss=fbv))
-                matched2b_frozen_recs.extend(
+                matched2b_frozen_recs.extend(append_seed_md5(
                     evaluate_per_galaxy_full(
                         m_f, all_ids[te_idx], fold, f"Matched2B_{htype}", tname,
                         all_norm150[te_idx], all_d16_150[te_idx], all_lbls[te_idx], save_d16_margins=True
-                    )
-                )
+                    ), seed, conf_md5
+                ))
 
         # Persist incrementally after every fold!
         pd.DataFrame(orbitperm_e2e_recs).to_csv(os.path.join(OUT_DIR, "p1_2b_orbitperm_predictions.csv"), index=False)
