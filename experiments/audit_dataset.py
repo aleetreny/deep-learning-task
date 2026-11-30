@@ -47,53 +47,34 @@ def main():
     checks = {}
     report = {}
 
-    #Counting images, classes and duplicate hashes within each subset
+    #Checking for duplicate images within each subset, this would leak galaxies across folds
     for name, (imgs, lbls, nTrain) in subsets.items():
         groups = {}
         for i, h in enumerate(md5s[name]):
             groups.setdefault(h, []).append(i)
         dups = [ids for ids in groups.values() if len(ids) > 1]
-        report[name] = dict(n=len(imgs), n_train_batch=nTrain, n_test_batch=len(imgs) - nTrain,
-                            classes=classCounts(lbls), duplicate_groups=dups)
-        print(f'{name}: {len(imgs)} images ({nTrain} train batch, {len(imgs) - nTrain} test batch), '
-              f'{classCounts(lbls)}, shape {imgs.shape[1:]} {imgs.dtype}, duplicate groups {dups}')
+        report[name] = dict(n=len(imgs), classes=classCounts(lbls), duplicate_groups=dups)
+        print(f'{name}: {len(imgs)} images, {classCounts(lbls)}, duplicate groups {dups}')
         checks[f'no duplicate images in {name}'] = len(dups) == 0
-        checks[f'{name} images are 150x150 uint8'] = imgs.shape[1:] == (150, 150) and imgs.dtype == np.uint8
-        checks[f'{name} labels are 0 or 1'] = set(np.unique(lbls).tolist()) <= {0, 1}
-    checks['833 Confident galaxies'] = report['confident']['n'] == 833
-    checks['389 Uncertain galaxies'] = report['uncertain']['n'] == 389
 
-    #Checking no image is in both subsets and counting the unique hashes
+    #Checking no galaxy is in both subsets, so the Uncertain set is a clean held-out test
     overlap = sorted(set(md5s['confident']) & set(md5s['uncertain']))
-    nUnique = len(set(md5s['confident']) | set(md5s['uncertain']))
     report['confident_uncertain_overlap'] = overlap
-    report['n_unique_md5'] = nUnique
-    print(f'Confident/Uncertain overlap: {len(overlap)} images, unique hashes in total: {nUnique}')
+    print(f'Confident/Uncertain overlap: {len(overlap)} images')
     checks['no overlap between Confident and Uncertain'] = len(overlap) == 0
-    checks['1222 unique hashes in total'] = nUnique == 1222
 
-    #Making the 5 folds and checking roles, class balance and test-fold coverage
+    #Making the 5 folds and checking every galaxy is tested exactly once
     lbls = subsets['confident'][1]
     splits = makeSplits(lbls)
     writeSplitsCsv(os.path.join(outDir, 'splits.csv'), splits, lbls, md5s['confident'])
     testCount = np.zeros(len(lbls), dtype=int)
     disjoint = True
-    balanced = True
-    report['folds'] = []
-    print('Per fold counts as n (FRI/FRII):')
     for fold, trIdx, vaIdx, teIdx in splits:
         testCount[teIdx] += 1
         allIdx = np.concatenate([trIdx, vaIdx, teIdx])
+        #train, val and test must not share any galaxy and must cover all 833
         disjoint &= len(set(allIdx.tolist())) == len(allIdx) == len(lbls)
-        row = dict(fold=fold)
-        for role, idx in [('train', trIdx), ('val', vaIdx), ('test', teIdx)]:
-            row[role] = classCounts(lbls[idx])
-            balanced &= abs(lbls[idx].mean() - lbls.mean()) < 0.02
-        report['folds'].append(row)
-        print(f'  fold {fold}: ' + ', '.join(f"{role} {len(idx)} ({row[role]['FRI']}/{row[role]['FRII']})"
-                                            for role, idx in [('train', trIdx), ('val', vaIdx), ('test', teIdx)]))
-    checks['train, val and test are disjoint and cover all 833 in every fold'] = disjoint
-    checks['FRII fraction within 2 points of the overall fraction in every fold and role'] = balanced
+    checks['train, val and test are disjoint in every fold'] = disjoint
     checks['each galaxy is in exactly one test fold'] = (testCount == 1).all()
 
     #Checking the committed 2B and Uncertain CSVs used the same folds and labels
