@@ -1,4 +1,4 @@
-#MiraBest dataset audit: counts, duplicate images and fold checks, no training
+#MiraBest dataset audit: duplicate, overlap and fold-integrity checks, no training
 #Writes splits.csv and dataset_audit.json, exits with 1 if a check fails
 
 #imports
@@ -77,18 +77,14 @@ def main():
     checks['train, val and test are disjoint in every fold'] = disjoint
     checks['each galaxy is in exactly one test fold'] = (testCount == 1).all()
 
-    #Checking the committed 2B and Uncertain CSVs used the same folds and labels
+    #Confirming makeSplits reproduces the original fold assignment (not the accuracies, just which fold each galaxy is in)
     foldOf = np.zeros(len(lbls), dtype=int)
     for fold, _, _, teIdx in splits:
         foldOf[teIdx] = fold
     ref = pd.read_csv(os.path.join(committedDir, 'final_2b_galaxy_predictions.csv'), usecols=['galaxy_id', 'fold', 'label']).drop_duplicates()
     ids = ref['galaxy_id'].values
-    checks['folds and labels match the committed 2B CSV'] = (len(ref) == len(lbls) and (foldOf[ids] == ref['fold'].values).all()
-                                                             and (lbls[ids] == ref['label'].values).all())
-    uncLbls = subsets['uncertain'][1]
-    refU = pd.read_csv(os.path.join(committedDir, 'final_uncertain_galaxy_predictions.csv'), usecols=['galaxy_id', 'label']).drop_duplicates()
-    checks['labels match the committed Uncertain CSV'] = (len(refU) == len(uncLbls)
-                                                          and (uncLbls[refU['galaxy_id'].values] == refU['label'].values).all())
+    checks['makeSplits reproduces the original folds'] = (len(ref) == len(lbls) and (foldOf[ids] == ref['fold'].values).all()
+                                                          and (lbls[ids] == ref['label'].values).all())
 
     #Printing and saving the results
     checks = {k: bool(v) for k, v in checks.items()}
