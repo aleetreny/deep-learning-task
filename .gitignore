@@ -38,6 +38,6 @@ paper/*.fdb_latexmk
 paper/*.synctex.gz
 paper/page_previews/
 
-# Trained checkpoints (large; share via Drive, not git) and smoke-test outputs
+# Member 3 run outputs and trained checkpoints (large, share via Drive instead of git)
+results/
 **/checkpoints/
-results/smoke/

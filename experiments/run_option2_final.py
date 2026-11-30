@@ -24,10 +24,6 @@ Implements ALL 3 mandatory methodological fixes from GPT-6.2-Sol's adversarial a
           margins, D4 logit std & flip, and D16 logit std & flip to CSV. Computes ALL headline
           counts, exact McNemar p-values, fold-by-fold differences, and conditional bootstrap CIs
           directly from the persisted per-galaxy table. Also saves D16_Global6Stat on orig split.
-
-Run options (defaults reproduce the original run): --out-dir, --data-dir, --folds, --epochs, --models,
---seed-offset, --device, --skip-2a/--skip-2c/--skip-uncertain/--skip-d16, --save-checkpoints/--no-save-checkpoints.
-Also writes splits.csv and checkpoints/{model}_fold{k}_seed{s}.pt; see MEMBER3_HANDOFF.md.
 """
 import os
 import sys
@@ -35,9 +31,7 @@ import json
 import time
 import math
 import hashlib
-import argparse
 import platform
-import subprocess
 import warnings
 import numpy as np
 import pandas as pd
@@ -53,7 +47,6 @@ warnings.filterwarnings("ignore")
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from MiraBest import MBFRConfident, MBFRUncertain
-from splits import make_splits, write_splits_csv, append_seed_md5
 import e2cnn
 from e2cnn import gspaces, nn as e2nn
 
@@ -620,179 +613,14 @@ def analyze_from_persisted_csv(df_gal, title, pairs):
     return df_sum
 
 
-# =============================================================================
-# Run options, device selection and checkpointing (Member 3 additions).
-# Defaults reproduce the original behaviour exactly; see MEMBER3_HANDOFF.md.
-# =============================================================================
-E2E_MODEL_NAMES = ["Vanilla_Ctrl_O2_Blur", "D4_Flatten", "D4_GAP", "D4_Global6Stat", "D4_Radial_K6"]
-
-
-def resolve_device(name="auto"):
-    """auto = cuda if usable, else mps if usable, else cpu. A requested but unusable device falls back to cpu."""
-    name = (name or "auto").lower()
-    if name not in ("auto", "cpu", "cuda", "mps"):
-        raise ValueError(f"Unknown device '{name}' (use auto|cpu|cuda|mps)")
-    cands = ["cuda", "mps"] if name == "auto" else ([] if name == "cpu" else [name])
-    for c in cands:
-        avail = torch.cuda.is_available() if c == "cuda" else torch.backends.mps.is_available()
-        if not avail:
-            if name != "auto":
-                print(f"[device] {c} requested but not available; falling back to cpu", flush=True)
-            continue
-        try:
-            dev = torch.device(c)
-            (torch.ones(4, device=dev) * 2.0).sum().item()
-            return dev
-        except Exception as exc:  # e.g. GPU too old for this torch build
-            print(f"[device] {c} detected but unusable ({exc}); falling back", flush=True)
-    return torch.device("cpu")
-
-
-def set_device(name="auto", *modules):
-    """Sets DEVICE in this module (and in any other modules that imported DEVICE by name)."""
-    global DEVICE
-    DEVICE = resolve_device(name)
-    for mod in modules:
-        mod.DEVICE = DEVICE
-    print(f"[device] using {DEVICE}", flush=True)
-    return DEVICE
-
-
-_GIT_COMMIT = None
-
-
-def git_commit():
-    global _GIT_COMMIT
-    if _GIT_COMMIT is None:
-        try:
-            _GIT_COMMIT = subprocess.check_output(
-                ["git", "rev-parse", "HEAD"], cwd=os.path.dirname(os.path.abspath(__file__)),
-                stderr=subprocess.DEVNULL, text=True,
-            ).strip() or "unknown"
-        except Exception:
-            _GIT_COMMIT = "unknown"
-    return _GIT_COMMIT
-
-
-def e2cnn_version():
-    try:
-        from importlib.metadata import version
-        return version("e2cnn")
-    except Exception:
-        return getattr(e2cnn, "__version__", "unknown")
-
-
-def model_config(model, lr, epochs, pad_to_151=False, imsize=150, weight_decay=1e-5, batch_size=110):
-    """Everything needed to rebuild `model` and describe how it was trained (stored inside checkpoints)."""
-    if isinstance(model, DNSteerableLeNetFinal):
-        if hasattr(model, "orbit_pool"):
-            n_rings = model.orbit_pool.n_bins
-        elif hasattr(model, "radial_pool"):
-            n_rings = model.radial_pool.n_rings
-        else:
-            n_rings = 6
-        ctor_kwargs = dict(N=model.N, imsize=imsize, head_type=model.head_type, n_rings=n_rings,
-                           pool_stride=model.pool_stride)
-        head_type = model.head_type
-    else:
-        ctor_kwargs = dict(imsize=imsize)
-        head_type = "vanilla_flatten"
-    return dict(
-        arch=type(model).__name__,
-        arch_module="run_p1_controls" if type(model).__name__ == "DNSteerableLeNetExtended" else "run_option2_final",
-        constructor_kwargs=ctor_kwargs,
-        head_type=head_type,
-        image_size=imsize,
-        pad_to_151=bool(pad_to_151),
-        lr=float(lr),
-        epochs=int(epochs),
-        weight_decay=float(weight_decay),
-        batch_size=int(batch_size),
-        optimizer="Adam",
-        scheduler="CosineAnnealingLR(T_max=epochs)",
-        augmentation="random H/V flips + uniform continuous rotation (bilinear, zero fill), see gpu_rotate_batch",
-        selection="epoch with lowest validation loss",
-        normalisation=dict(input="uint8 / 255", mean=DATAMEAN, std=DATATSTD, formula="(x/255 - mean) / std"),
-    )
-
-
-def save_checkpoint(model, out_dir, model_name, fold, seed, best_epoch, best_val_loss, config,
-                    extra=None, overwrite=True):
-    """
-    Saves <out_dir>/checkpoints/{model_name}_fold{fold}_seed{seed}.pt as a plain dict with the state_dict
-    (taken in eval mode, as e2cnn recommends for R2Conv). Reload with load_checkpoint() below.
-    """
-    ckpt_dir = os.path.join(out_dir, "checkpoints")
-    os.makedirs(ckpt_dir, exist_ok=True)
-    path = os.path.join(ckpt_dir, f"{model_name}_fold{fold}_seed{seed}.pt")
-    if not overwrite and os.path.exists(path):
-        return path
-    model.eval()
-    ckpt = dict(
-        state_dict={k: v.detach().cpu().clone() for k, v in model.state_dict().items()},
-        model=model_name, config=config, fold=int(fold), seed=int(seed),
-        best_epoch=int(best_epoch), best_val_loss=float(best_val_loss),
-        git_commit=git_commit(), torch_version=torch.__version__, e2cnn_version=e2cnn_version(),
-    )
-    if extra:
-        ckpt.update(extra)
-    torch.save(ckpt, path)
-    return path
-
-
-def load_checkpoint(path, device=None):
-    """
-    Rebuilds the model from the checkpoint's config, switches it to eval mode, then loads the state_dict
-    (e2cnn R2Conv only keeps its expanded `filter` buffer in eval mode, so eval must come first).
-    Returns (model, checkpoint_dict).
-    """
-    ckpt = torch.load(path, map_location="cpu")
-    cfg = ckpt["config"]
-    if cfg["arch"] == "VanillaLeNetCtrl":
-        cls = VanillaLeNetCtrl
-    elif cfg["arch"] == "DNSteerableLeNetExtended":
-        from run_p1_controls import DNSteerableLeNetExtended as cls
-    else:
-        cls = DNSteerableLeNetFinal
-    model = cls(**cfg["constructor_kwargs"])
-    model.eval()
-    model.load_state_dict(ckpt["state_dict"])
-    model.to(device if device is not None else DEVICE).eval()
-    return model, ckpt
-
-
-def parse_args(argv=None):
-    p = argparse.ArgumentParser(description="2A layer audit, 2B 5-fold CV, 2C crossed frozen trunks, Uncertain, D16 bonus.")
-    p.add_argument("--data-dir", default="data/mirabest", help="MiraBest root (default: data/mirabest, relative to cwd)")
-    p.add_argument("--out-dir", default=OUT_DIR, help=f"output directory (default: {OUT_DIR})")
-    p.add_argument("--folds", type=int, nargs="+", choices=range(5), default=None, help="fold indices to run (default: all 5)")
-    p.add_argument("--epochs", type=int, default=60, help="2B end-to-end epochs (default: 60)")
-    p.add_argument("--models", nargs="+", choices=E2E_MODEL_NAMES, default=None, help="2B models to train (default: all)")
-    p.add_argument("--seed-offset", type=int, default=0, help="seed = seed_offset + fold*10 + 1 (default: 0)")
-    p.add_argument("--device", default="auto", choices=["auto", "cpu", "cuda", "mps"])
-    p.add_argument("--skip-2a", action="store_true", help="skip the untrained 2A layer audit")
-    p.add_argument("--skip-2c", action="store_true", help="skip the 2C crossed frozen-trunk heads")
-    p.add_argument("--skip-uncertain", action="store_true", help="skip evaluation on the 389 Uncertain galaxies")
-    p.add_argument("--skip-d16", action="store_true", help="skip the D16_Global6Stat bonus run")
-    p.add_argument("--save-checkpoints", dest="save_checkpoints", action="store_true", default=True)
-    p.add_argument("--no-save-checkpoints", dest="save_checkpoints", action="store_false")
-    return p.parse_args(argv)
-
-
-def main(argv=None):
-    global OUT_DIR
-    args = parse_args(argv)
-    OUT_DIR = args.out_dir
-    set_device(args.device)
-    run_folds = set(range(5)) if args.folds is None else set(args.folds)
-
+def main():
     t0 = time.time()
     os.makedirs(OUT_DIR, exist_ok=True)
 
-    tr_ds = MBFRConfident(args.data_dir, train=True, download=False)
-    te_ds = MBFRConfident(args.data_dir, train=False, download=False)
-    un_tr = MBFRUncertain(args.data_dir, train=True, download=False)
-    un_te = MBFRUncertain(args.data_dir, train=False, download=False)
+    tr_ds = MBFRConfident("data/mirabest", train=True, download=False)
+    te_ds = MBFRConfident("data/mirabest", train=False, download=False)
+    un_tr = MBFRUncertain("data/mirabest", train=True, download=False)
+    un_te = MBFRUncertain("data/mirabest", train=False, download=False)
 
     tr_imgs, tr_lbls = tr_ds.data[:, :, :, 0], np.array(tr_ds.targets, dtype=np.int64)
     te_imgs, te_lbls = te_ds.data[:, :, :, 0], np.array(te_ds.targets, dtype=np.int64)
@@ -806,8 +634,6 @@ def main(argv=None):
     # Verify zero duplicate images across all 1222 Confident+Uncertain
     hashes = [hashlib.md5(im.tobytes()).hexdigest() for im in np.concatenate([all_imgs, unc_imgs], axis=0)]
     assert len(set(hashes)) == len(hashes), "Duplicate image detected!"
-    conf_md5 = hashes[:len(all_imgs)]   # indexed by Confident galaxy_id
-    unc_md5 = hashes[len(all_imgs):]    # indexed by Uncertain galaxy_id
 
     env_meta = dict(
         python=platform.python_version(), torch=torch.__version__, numpy=np.__version__,
@@ -822,8 +648,7 @@ def main(argv=None):
     # =========================================================================
     # FIX 1: LAYER-BY-LAYER AUDIT (2A) + STRIDE-1 PARITY CONTROL
     # =========================================================================
-    if not args.skip_2a:
-        run_fix1_layer_audit(te_imgs, te_lbls)
+    run_fix1_layer_audit(te_imgs, te_lbls)
 
     # Precompute D16 PIL orbits ONCE
     print("\nPrecomputing PIL D16 orbits (833 Confident + 389 Uncertain)...", flush=True)
@@ -831,9 +656,8 @@ def main(argv=None):
     all_01 = to_raw_01(all_imgs)
     all_norm150 = to_norm_tensor(all_01, pad_to_151=False)
     all_d16_150 = precompute_d16_orbits_pil(all_imgs, pad_to_151=False)
-    if not args.skip_uncertain:
-        unc_norm150 = to_norm_tensor(to_raw_01(unc_imgs), pad_to_151=False)
-        unc_d16_150 = precompute_d16_orbits_pil(unc_imgs, pad_to_151=False)
+    unc_norm150 = to_norm_tensor(to_raw_01(unc_imgs), pad_to_151=False)
+    unc_d16_150 = precompute_d16_orbits_pil(unc_imgs, pad_to_151=False)
     print(f"Precomputation done in {time.time() - tp:.1f}s", flush=True)
 
     # =========================================================================
@@ -844,9 +668,7 @@ def main(argv=None):
     print("FIX 2 & 3: 5-FOLD CV (60 epochs, equal LR=1e-3) + GLOBAL6STAT CONTROL + 2x4 CROSSED TRUNKS", flush=True)
     print("=" * 96, flush=True)
 
-    # Outer 5-fold + inner train/val split (shared helper: experiments/splits.py)
-    cv_splits = make_splits(all_lbls, X=all_imgs)
-    write_splits_csv(os.path.join(OUT_DIR, "splits.csv"), cv_splits, all_lbls, conf_md5)
+    skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
     model_specs = [
         ("Vanilla_Ctrl_O2_Blur", lambda: VanillaLeNetCtrl(150),                              1e-3),
         ("D4_Flatten",           lambda: DNSteerableLeNetFinal(4, 150, "flatten"),           1e-3),
@@ -854,8 +676,6 @@ def main(argv=None):
         ("D4_Global6Stat",       lambda: DNSteerableLeNetFinal(4, 150, "global6stat"),       1e-3),
         ("D4_Radial_K6",         lambda: DNSteerableLeNetFinal(4, 150, "radial", n_rings=6), 1e-3),
     ]
-    if args.models is not None:
-        model_specs = [s for s in model_specs if s[0] in args.models]
 
     e2e_gal_records = []
     unc_gal_records = []
@@ -863,169 +683,132 @@ def main(argv=None):
     curve_records = []
     best_ep_rows = []
 
-    for fold, tr_idx, va_idx, te_idx in cv_splits:
-        if fold not in run_folds:
-            continue
-        seed = args.seed_offset + fold * 10 + 1
+    for fold, (tr_val_idx, te_idx) in enumerate(skf.split(all_imgs, all_lbls)):
+        sss = StratifiedShuffleSplit(n_splits=1, test_size=0.18, random_state=100 + fold)
+        sub_tr, sub_va = next(sss.split(all_imgs[tr_val_idx], all_lbls[tr_val_idx]))
+        tr_idx = tr_val_idx[sub_tr]
+        va_idx = tr_val_idx[sub_va]
 
         ft0 = time.time()
         trained_trunks = {}
 
         for mname, ctor, lr in model_specs:
-            torch.manual_seed(seed)
+            torch.manual_seed(fold * 10 + 1)
             m = ctor().to(DEVICE)
             m, best_ep, best_vloss, curves = train_with_curves(
                 m, all_01[tr_idx], all_lbls[tr_idx], all_norm150[va_idx], all_lbls[va_idx],
-                epochs=args.epochs, lr=lr, seed=seed, pad_to_151=False
+                epochs=60, lr=lr, seed=fold * 10 + 1, pad_to_151=False
             )
             for c in curves:
                 c["fold"] = fold
                 c["model"] = mname
                 curve_records.append(c)
             best_ep_rows.append(dict(fold=fold, model=mname, best_epoch=best_ep, best_val_loss=best_vloss))
-            if args.save_checkpoints:
-                save_checkpoint(
-                    m, OUT_DIR, mname, fold, seed, best_ep, best_vloss,
-                    model_config(m, lr=lr, epochs=args.epochs, pad_to_151=False),
-                    extra=dict(train_ids=[int(i) for i in tr_idx], val_ids=[int(i) for i in va_idx],
-                               test_ids=[int(i) for i in te_idx]),
-                )
 
             recs, summ = evaluate_per_galaxy(
                 m, all_ids[te_idx], fold, mname, "end_to_end",
                 all_norm150[te_idx], all_d16_150[te_idx], all_lbls[te_idx]
             )
-            e2e_gal_records.extend(append_seed_md5(recs, seed, conf_md5))
+            e2e_gal_records.extend(recs)
 
             # Evaluate OOD Uncertain (389 galaxies)
-            if not args.skip_uncertain:
-                u_recs, _ = evaluate_per_galaxy(
-                    m, unc_ids, fold, mname, "end_to_end",
-                    unc_norm150, unc_d16_150, unc_lbls
-                )
-                unc_gal_records.extend(append_seed_md5(u_recs, seed, unc_md5))
+            u_recs, _ = evaluate_per_galaxy(
+                m, unc_ids, fold, mname, "end_to_end",
+                unc_norm150, unc_d16_150, unc_lbls
+            )
+            unc_gal_records.extend(u_recs)
 
             if mname in ("D4_Flatten", "D4_Radial_K6"):
                 trained_trunks[mname] = m
 
         # 2x4 CROSSED FROZEN-TRUNK ABLATION (Both Flatten-trained AND Radial-trained trunks!)
-        if not args.skip_2c:
-            for trunk_label, trunk_name in [
-                ("flatten_trained_trunk", "D4_Flatten"),
-                ("radial_trained_trunk",  "D4_Radial_K6"),
-            ]:
-                if trunk_name not in trained_trunks:
-                    print(f"  [2C] {trunk_name} not trained in this run (--models); skipping {trunk_label}", flush=True)
-                    continue
-                c_recs = run_crossed_frozen_heads(
-                    trained_trunks[trunk_name], trunk_label, fold, all_ids[te_idx],
-                    all_norm150[tr_idx], all_lbls[tr_idx],
-                    all_norm150[va_idx], all_lbls[va_idx],
-                    all_norm150[te_idx], all_d16_150[te_idx], all_lbls[te_idx],
-                    seed=seed
-                )
-                crossed_gal_records.extend(append_seed_md5(c_recs, seed, conf_md5))
+        for trunk_label, trunk_model in [
+            ("flatten_trained_trunk", trained_trunks["D4_Flatten"]),
+            ("radial_trained_trunk",  trained_trunks["D4_Radial_K6"]),
+        ]:
+            c_recs = run_crossed_frozen_heads(
+                trunk_model, trunk_label, fold, all_ids[te_idx],
+                all_norm150[tr_idx], all_lbls[tr_idx],
+                all_norm150[va_idx], all_lbls[va_idx],
+                all_norm150[te_idx], all_d16_150[te_idx], all_lbls[te_idx],
+                seed=fold * 10 + 1
+            )
+            crossed_gal_records.extend(c_recs)
 
         print(f"  Completed fold {fold+1}/5 (5 E2E models + 2x4 crossed frozen trunks + Uncertain) in {time.time() - ft0:.1f}s", flush=True)
 
         # Persist incrementally after every fold so zero work can ever be lost!
-        # (files are only written when they have rows, so --skip-* never writes empty CSVs)
-        for recs_out, fname in [
-            (e2e_gal_records, "final_2b_galaxy_predictions.csv"),
-            (crossed_gal_records, "final_2c_crossed_galaxy_predictions.csv"),
-            (unc_gal_records, "final_uncertain_galaxy_predictions.csv"),
-            (curve_records, "final_2b_convergence_curves.csv"),
-            (best_ep_rows, "final_2b_best_epochs.csv"),
-        ]:
-            if recs_out:
-                pd.DataFrame(recs_out).to_csv(os.path.join(OUT_DIR, fname), index=False)
+        pd.DataFrame(e2e_gal_records).to_csv(os.path.join(OUT_DIR, "final_2b_galaxy_predictions.csv"), index=False)
+        pd.DataFrame(crossed_gal_records).to_csv(os.path.join(OUT_DIR, "final_2c_crossed_galaxy_predictions.csv"), index=False)
+        pd.DataFrame(unc_gal_records).to_csv(os.path.join(OUT_DIR, "final_uncertain_galaxy_predictions.csv"), index=False)
+        pd.DataFrame(curve_records).to_csv(os.path.join(OUT_DIR, "final_2b_convergence_curves.csv"), index=False)
+        pd.DataFrame(best_ep_rows).to_csv(os.path.join(OUT_DIR, "final_2b_best_epochs.csv"), index=False)
 
     df_e2e = pd.DataFrame(e2e_gal_records)
     df_crx = pd.DataFrame(crossed_gal_records)
     df_unc = pd.DataFrame(unc_gal_records)
     df_ep = pd.DataFrame(best_ep_rows)
 
-    def present_pairs(df, pairs):
-        if len(df) == 0:
-            return []
-        have = set(zip(df["model"], df["trunk_source"]))
-        return [pr for pr in pairs if pr[0] in have and pr[1] in have]
+    print("\n--- CONVERGENCE DIAGNOSTIC: SELECTED BEST EPOCH (out of 60) ---")
+    print(df_ep.groupby("model")[["best_epoch", "best_val_loss"]].agg(["mean", "min", "max"]).round(4).to_string())
 
-    if len(df_ep):
-        print(f"\n--- CONVERGENCE DIAGNOSTIC: SELECTED BEST EPOCH (out of {args.epochs}) ---")
-        print(df_ep.groupby("model")[["best_epoch", "best_val_loss"]].agg(["mean", "min", "max"]).round(4).to_string())
+    analyze_from_persisted_csv(
+        df_e2e,
+        "FINAL 2B END-TO-END 5-FOLD CV (N=833 UNIQUE GALAXIES, EQUAL LR=1e-3, 60 EPOCHS)",
+        [
+            (("D4_GAP", "end_to_end"),         ("D4_Flatten", "end_to_end")),
+            (("D4_Global6Stat", "end_to_end"), ("D4_GAP", "end_to_end")),
+            (("D4_Radial_K6", "end_to_end"),   ("D4_GAP", "end_to_end")),
+            (("D4_Radial_K6", "end_to_end"),   ("D4_Global6Stat", "end_to_end")),
+            (("D4_Radial_K6", "end_to_end"),   ("D4_Flatten", "end_to_end")),
+            (("D4_Flatten", "end_to_end"),     ("Vanilla_Ctrl_O2_Blur", "end_to_end")),
+        ],
+    )
 
-    if len(df_e2e):
-        analyze_from_persisted_csv(
-            df_e2e,
-            "FINAL 2B END-TO-END 5-FOLD CV (N=833 UNIQUE GALAXIES, EQUAL LR=1e-3, 60 EPOCHS)",
-            present_pairs(df_e2e, [
-                (("D4_GAP", "end_to_end"),         ("D4_Flatten", "end_to_end")),
-                (("D4_Global6Stat", "end_to_end"), ("D4_GAP", "end_to_end")),
-                (("D4_Radial_K6", "end_to_end"),   ("D4_GAP", "end_to_end")),
-                (("D4_Radial_K6", "end_to_end"),   ("D4_Global6Stat", "end_to_end")),
-                (("D4_Radial_K6", "end_to_end"),   ("D4_Flatten", "end_to_end")),
-                (("D4_Flatten", "end_to_end"),     ("Vanilla_Ctrl_O2_Blur", "end_to_end")),
-            ]),
-        )
+    analyze_from_persisted_csv(
+        df_crx,
+        "FINAL 2C 2x4 CROSSED FROZEN-TRUNK ABLATION (N=833, BOTH FLATTEN & RADIAL TRUNKS)",
+        [
+            (("Frozen_radial", "flatten_trained_trunk"), ("Frozen_gap", "flatten_trained_trunk")),
+            (("Frozen_radial", "flatten_trained_trunk"), ("Frozen_global6stat", "flatten_trained_trunk")),
+            (("Frozen_radial", "flatten_trained_trunk"), ("Frozen_flatten", "flatten_trained_trunk")),
+            (("Frozen_radial", "radial_trained_trunk"),  ("Frozen_gap", "radial_trained_trunk")),
+            (("Frozen_radial", "radial_trained_trunk"),  ("Frozen_global6stat", "radial_trained_trunk")),
+            (("Frozen_radial", "radial_trained_trunk"),  ("Frozen_flatten", "radial_trained_trunk")),
+        ],
+    )
 
-    if len(df_crx):
-        analyze_from_persisted_csv(
-            df_crx,
-            "FINAL 2C 2x4 CROSSED FROZEN-TRUNK ABLATION (N=833, BOTH FLATTEN & RADIAL TRUNKS)",
-            present_pairs(df_crx, [
-                (("Frozen_radial", "flatten_trained_trunk"), ("Frozen_gap", "flatten_trained_trunk")),
-                (("Frozen_radial", "flatten_trained_trunk"), ("Frozen_global6stat", "flatten_trained_trunk")),
-                (("Frozen_radial", "flatten_trained_trunk"), ("Frozen_flatten", "flatten_trained_trunk")),
-                (("Frozen_radial", "radial_trained_trunk"),  ("Frozen_gap", "radial_trained_trunk")),
-                (("Frozen_radial", "radial_trained_trunk"),  ("Frozen_global6stat", "radial_trained_trunk")),
-                (("Frozen_radial", "radial_trained_trunk"),  ("Frozen_flatten", "radial_trained_trunk")),
-            ]),
-        )
-
-    if len(df_unc):
-        print("\n--- FINAL UNCERTAIN OOD SUMMARY (N=389 x 5 fold models) ---")
-        u_sum = df_unc.groupby(["model", "fold"]).agg(
-            acc=("correct", "mean"), d4_flip=("d4_flipped", "mean"),
-            d16_flip=("d16_flipped", "mean"), d4_std=("d4_logit_std", "mean"),
-        ).groupby("model").mean().round(4)
-        print(u_sum.to_string())
+    print("\n--- FINAL UNCERTAIN OOD SUMMARY (N=389 x 5 fold models) ---")
+    u_sum = df_unc.groupby(["model", "fold"]).agg(
+        acc=("correct", "mean"), d4_flip=("d4_flipped", "mean"),
+        d16_flip=("d16_flipped", "mean"), d4_std=("d4_logit_std", "mean"),
+    ).groupby("model").mean().round(4)
+    print(u_sum.to_string())
 
     # =========================================================================
     # BONUS: Add D16_Global6Stat (150x150) on original 104-galaxy split to complement Test 2D
     # =========================================================================
-    if not args.skip_d16:
-        print("\n" + "=" * 96, flush=True)
-        print("BONUS 2D: D16_Global6Stat (150x150, capacity-matched to D16_radial) on orig 104 test split", flush=True)
-        print("=" * 96, flush=True)
-        sss = StratifiedShuffleSplit(n_splits=1, test_size=0.2, random_state=42)
-        s_tr, s_va = next(sss.split(tr_imgs, tr_lbls))
-        tr_01 = to_raw_01(tr_imgs)
-        te_01 = to_raw_01(te_imgs)
-        te_d16_150 = all_d16_150[len(tr_imgs):]
-        torch.manual_seed(42)
-        m_d16_g6 = DNSteerableLeNetFinal(N=16, imsize=150, head_type="global6stat").to(DEVICE)
-        td = time.time()
-        m_d16_g6, bep, bvl_g6, _ = train_with_curves(
-            m_d16_g6, tr_01[s_tr], tr_lbls[s_tr], to_norm_tensor(tr_01[s_va], False), tr_lbls[s_va],
-            epochs=30, lr=1e-3, seed=42, pad_to_151=False
-        )
-        if args.save_checkpoints:
-            # Original 729/104 split; *_ids here index the original train batch / test batch, not galaxy_id.
-            save_checkpoint(
-                m_d16_g6, OUT_DIR, "D16_global6stat_origsplit", 0, 42, bep, bvl_g6,
-                model_config(m_d16_g6, lr=1e-3, epochs=30, pad_to_151=False),
-                extra=dict(train_batch_ids=[int(i) for i in s_tr], val_batch_ids=[int(i) for i in s_va],
-                           test_batch_ids=list(range(len(te_imgs)))),
-            )
-        recs_g6, sum_g6 = evaluate_per_galaxy(
-            m_d16_g6, np.arange(len(te_imgs)), 0, "D16_global6stat", "orig_split_150",
-            to_norm_tensor(te_01, False), te_d16_150, te_lbls, batch_sz=64
-        )
-        # galaxy_id here is the index within the original test batch (0..103); md5 disambiguates.
-        append_seed_md5(recs_g6, 42, conf_md5[len(tr_imgs):])
-        pd.DataFrame(recs_g6).to_csv(os.path.join(OUT_DIR, "final_2d_d16_global6stat_predictions.csv"), index=False)
-        print(f"  D16_global6stat (150x150): acc={sum_g6['acc']:.4f} ({int(round(sum_g6['acc']*104))}/104), nll={sum_g6['nll']:.4f}, D4_flip={sum_g6['d4_flip_rate']:.4f}, D16_flip={sum_g6['d16_flip_rate']:.4f} ({time.time()-td:.1f}s)", flush=True)
+    print("\n" + "=" * 96, flush=True)
+    print("BONUS 2D: D16_Global6Stat (150x150, capacity-matched to D16_radial) on orig 104 test split", flush=True)
+    print("=" * 96, flush=True)
+    sss = StratifiedShuffleSplit(n_splits=1, test_size=0.2, random_state=42)
+    s_tr, s_va = next(sss.split(tr_imgs, tr_lbls))
+    tr_01 = to_raw_01(tr_imgs)
+    te_01 = to_raw_01(te_imgs)
+    te_d16_150 = all_d16_150[len(tr_imgs):]
+    torch.manual_seed(42)
+    m_d16_g6 = DNSteerableLeNetFinal(N=16, imsize=150, head_type="global6stat").to(DEVICE)
+    td = time.time()
+    m_d16_g6, bep, _, _ = train_with_curves(
+        m_d16_g6, tr_01[s_tr], tr_lbls[s_tr], to_norm_tensor(tr_01[s_va], False), tr_lbls[s_va],
+        epochs=30, lr=1e-3, seed=42, pad_to_151=False
+    )
+    recs_g6, sum_g6 = evaluate_per_galaxy(
+        m_d16_g6, np.arange(len(te_imgs)), 0, "D16_global6stat", "orig_split_150",
+        to_norm_tensor(te_01, False), te_d16_150, te_lbls, batch_sz=64
+    )
+    pd.DataFrame(recs_g6).to_csv(os.path.join(OUT_DIR, "final_2d_d16_global6stat_predictions.csv"), index=False)
+    print(f"  D16_global6stat (150x150): acc={sum_g6['acc']:.4f} ({int(round(sum_g6['acc']*104))}/104), nll={sum_g6['nll']:.4f}, D4_flip={sum_g6['d4_flip_rate']:.4f}, D16_flip={sum_g6['d16_flip_rate']:.4f} ({time.time()-td:.1f}s)", flush=True)
 
     print(f"\nALL DEFINITIVE OPTION 2 EXPERIMENTS COMPLETED IN {time.time() - t0:.1f}s!", flush=True)
 
