@@ -83,7 +83,8 @@ def main():
     epochs = 60
     outDir = 'results/2b'
     if args.smoke:
-        models, folds, seedOffsets, epochs, outDir = ['D4_GAP'], [0], [0], 2, 'results/smoke'
+        #All 6 models but only 1 fold and 2 epochs, to check every model builds and trains before the full run
+        folds, seedOffsets, epochs, outDir = [0], [0], 2, 'results/smoke'
 
     #The shared training code reads the device from run_option2_final
     r2f.DEVICE = pickDevice(args.device)
