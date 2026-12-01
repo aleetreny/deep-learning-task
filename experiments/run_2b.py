@@ -11,6 +11,10 @@ import pandas as pd
 import torch
 from tqdm import tqdm
 
+#NumPy 2 removed ndarray.tostring(), which the old e2cnn still calls, so add it back as tobytes()
+if not hasattr(np.ndarray, 'tostring'):
+    np.ndarray.tostring = np.ndarray.tobytes
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import run_option2_final as r2f
 from run_option2_final import (VanillaLeNetCtrl, DNSteerableLeNetFinal, to_raw_01, to_norm_tensor,
