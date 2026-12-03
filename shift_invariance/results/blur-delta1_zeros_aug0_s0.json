@@ -1,0 +1,28 @@
+{
+ "filt": "delta1",
+ "kind": "blur",
+ "pad": "zeros",
+ "aug": 0,
+ "seed": 0,
+ "epochs": 30,
+ "bs": 128,
+ "lr": 0.05,
+ "wd": 0.0005,
+ "grid_n": 1000,
+ "bench": false,
+ "tag": "blur-delta1_zeros_aug0_s0",
+ "train_time_s": 656.0,
+ "n_params": 9413066,
+ "acc_none": 0.8809000253677368,
+ "consistency": 0.8154199719429016,
+ "acc_rand": 0.816860020160675,
+ "grid_offsets": [
+  -4,
+  5
+ ],
+ "grid_frac_invariant_images": 0.378,
+ "grid_worst_case_acc": 0.375,
+ "grid_mean_acc": 0.8135802469135802,
+ "flip_rate_1px": 0.0645,
+ "logit_scale": 20.308170318603516
+}

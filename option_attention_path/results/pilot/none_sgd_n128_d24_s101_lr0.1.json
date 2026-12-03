@@ -1,0 +1,94 @@
+{
+  "config": {
+    "model": "none",
+    "optimizer": "sgd",
+    "n": 128,
+    "d": 24,
+    "seed": 101,
+    "lr": 0.1,
+    "steps": 400,
+    "every": 50
+  },
+  "summary": {
+    "model": "none",
+    "optimizer": "sgd",
+    "n": 128,
+    "d": 24,
+    "seed": 101,
+    "lr": 0.1,
+    "steps": 400,
+    "every": 50,
+    "event": false,
+    "observed_step": 400,
+    "val_accuracy": 0.12239583333333333,
+    "seconds": 0.5679364170064218,
+    "parameters": 4432
+  },
+  "curve": [
+    {
+      "step": 0,
+      "val_accuracy": 0.12239583333333333,
+      "val_loss": 2.1597706079483032
+    },
+    {
+      "step": 50,
+      "val_accuracy": 0.140625,
+      "val_loss": 2.1031578381856284
+    },
+    {
+      "step": 100,
+      "val_accuracy": 0.13020833333333334,
+      "val_loss": 2.08554740746816
+    },
+    {
+      "step": 150,
+      "val_accuracy": 0.13671875,
+      "val_loss": 2.0987950563430786
+    },
+    {
+      "step": 200,
+      "val_accuracy": 0.1484375,
+      "val_loss": 2.0788201888402305
+    },
+    {
+      "step": 250,
+      "val_accuracy": 0.12239583333333333,
+      "val_loss": 2.1048661867777505
+    },
+    {
+      "step": 300,
+      "val_accuracy": 0.11588541666666667,
+      "val_loss": 2.090858260790507
+    },
+    {
+      "step": 350,
+      "val_accuracy": 0.13020833333333334,
+      "val_loss": 2.081858197848002
+    },
+    {
+      "step": 400,
+      "val_accuracy": 0.12239583333333333,
+      "val_loss": 2.1065801779429116
+    }
+  ],
+  "diagnostics": [
+    {
+      "step": 0,
+      "gradient_target": 0.0016776599222794175,
+      "attention_target": 0.007369184400886297,
+      "attention_entropy": 4.832449913024902
+    },
+    {
+      "step": 200,
+      "gradient_target": 0.0015730278100818396,
+      "attention_target": 0.0074370806105434895,
+      "attention_entropy": 4.827735900878906
+    },
+    {
+      "step": 400,
+      "gradient_target": 0.0015745296841487288,
+      "attention_target": 0.007640023250132799,
+      "attention_entropy": 4.8232574462890625
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+blur-tri3_circular_aug0_s0 ep 5/30 loss 0.429 (423s)
+blur-tri3_circular_aug0_s0 ep 10/30 loss 0.203 (838s)
+blur-tri3_circular_aug0_s0 ep 15/30 loss 0.072 (1264s)
+blur-tri3_circular_aug0_s0 ep 20/30 loss 0.003 (6281s)
+blur-tri3_circular_aug0_s0 ep 25/30 loss 0.001 (6704s)
+blur-tri3_circular_aug0_s0 ep 30/30 loss 0.001 (7153s)
+{"tag": "blur-tri3_circular_aug0_s0", "train_time_s": 7153.0, "acc_none": 0.898, "consistency": 0.9484, "acc_rand": 0.8929, "grid_frac_invariant_images": 0.8, "grid_worst_case_acc": 0.772, "flip_rate_1px": 0.029}

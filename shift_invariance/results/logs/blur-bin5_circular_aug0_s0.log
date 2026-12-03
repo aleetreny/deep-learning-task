@@ -1,0 +1,7 @@
+blur-bin5_circular_aug0_s0 ep 5/30 loss 0.466 (518s)
+blur-bin5_circular_aug0_s0 ep 10/30 loss 0.244 (974s)
+blur-bin5_circular_aug0_s0 ep 15/30 loss 0.110 (1427s)
+blur-bin5_circular_aug0_s0 ep 20/30 loss 0.010 (1879s)
+blur-bin5_circular_aug0_s0 ep 25/30 loss 0.001 (2333s)
+blur-bin5_circular_aug0_s0 ep 30/30 loss 0.001 (2783s)
+{"tag": "blur-bin5_circular_aug0_s0", "train_time_s": 2782.8, "acc_none": 0.9044, "consistency": 0.9794, "acc_rand": 0.9026, "grid_frac_invariant_images": 0.931, "grid_worst_case_acc": 0.866, "flip_rate_1px": 0.021}

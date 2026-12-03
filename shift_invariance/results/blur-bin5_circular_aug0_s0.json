@@ -1,0 +1,28 @@
+{
+ "filt": "bin5",
+ "kind": "blur",
+ "pad": "circular",
+ "aug": 0,
+ "seed": 0,
+ "epochs": 30,
+ "bs": 128,
+ "lr": 0.05,
+ "wd": 0.0005,
+ "grid_n": 1000,
+ "bench": false,
+ "tag": "blur-bin5_circular_aug0_s0",
+ "train_time_s": 2782.8,
+ "n_params": 9413066,
+ "acc_none": 0.9043999910354614,
+ "consistency": 0.979420006275177,
+ "acc_rand": 0.9026200175285339,
+ "grid_offsets": [
+  0,
+  32
+ ],
+ "grid_frac_invariant_images": 0.931,
+ "grid_worst_case_acc": 0.866,
+ "grid_mean_acc": 0.89822265625,
+ "flip_rate_1px": 0.021,
+ "logit_scale": 13.2601900100708
+}

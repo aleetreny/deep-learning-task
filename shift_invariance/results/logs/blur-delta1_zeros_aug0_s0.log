@@ -1,0 +1,7 @@
+blur-delta1_zeros_aug0_s0 ep 5/30 loss 0.322 (112s)
+blur-delta1_zeros_aug0_s0 ep 10/30 loss 0.104 (224s)
+blur-delta1_zeros_aug0_s0 ep 15/30 loss 0.026 (333s)
+blur-delta1_zeros_aug0_s0 ep 20/30 loss 0.001 (442s)
+blur-delta1_zeros_aug0_s0 ep 25/30 loss 0.001 (551s)
+blur-delta1_zeros_aug0_s0 ep 30/30 loss 0.001 (656s)
+{"tag": "blur-delta1_zeros_aug0_s0", "train_time_s": 656.0, "acc_none": 0.8809, "consistency": 0.8154, "acc_rand": 0.8169, "grid_frac_invariant_images": 0.378, "grid_worst_case_acc": 0.375, "flip_rate_1px": 0.0645}

@@ -1,0 +1,7 @@
+aps-delta1_circular_aug1_s0 ep 5/30 loss 0.447 (137s)
+aps-delta1_circular_aug1_s0 ep 10/30 loss 0.232 (289s)
+aps-delta1_circular_aug1_s0 ep 15/30 loss 0.101 (439s)
+aps-delta1_circular_aug1_s0 ep 20/30 loss 0.014 (591s)
+aps-delta1_circular_aug1_s0 ep 25/30 loss 0.002 (742s)
+aps-delta1_circular_aug1_s0 ep 30/30 loss 0.001 (891s)
+{"tag": "aps-delta1_circular_aug1_s0", "train_time_s": 890.8, "acc_none": 0.8947, "consistency": 1.0, "acc_rand": 0.8947, "grid_frac_invariant_images": 1.0, "grid_worst_case_acc": 0.888, "flip_rate_1px": 0.0}

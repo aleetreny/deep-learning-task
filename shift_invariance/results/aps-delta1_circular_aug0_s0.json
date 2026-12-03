@@ -1,0 +1,28 @@
+{
+ "filt": "delta1",
+ "kind": "aps",
+ "pad": "circular",
+ "aug": 0,
+ "seed": 0,
+ "epochs": 30,
+ "bs": 128,
+ "lr": 0.05,
+ "wd": 0.0005,
+ "grid_n": 1000,
+ "bench": false,
+ "tag": "aps-delta1_circular_aug0_s0",
+ "train_time_s": 2439.9,
+ "n_params": 9413066,
+ "acc_none": 0.8949000239372253,
+ "consistency": 1.0,
+ "acc_rand": 0.8949000239372253,
+ "grid_offsets": [
+  0,
+  32
+ ],
+ "grid_frac_invariant_images": 1.0,
+ "grid_worst_case_acc": 0.89,
+ "grid_mean_acc": 0.89,
+ "flip_rate_1px": 0.0,
+ "logit_scale": 17.647911071777344
+}

@@ -1,0 +1,5 @@
+blur-bin5_zeros_aug0_s0 ep 5/30 loss 0.393 (135s)
+blur-bin5_zeros_aug0_s0 ep 10/30 loss 0.194 (269s)
+blur-bin5_zeros_aug0_s0 ep 15/30 loss 0.071 (407s)
+blur-bin5_zeros_aug0_s0 ep 20/30 loss 0.005 (541s)
+blur-bin5_zeros_aug0_s0 ep 25/30 loss 0.001 (675s)

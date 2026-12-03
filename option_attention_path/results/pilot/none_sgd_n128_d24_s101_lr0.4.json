@@ -1,0 +1,94 @@
+{
+  "config": {
+    "model": "none",
+    "optimizer": "sgd",
+    "n": 128,
+    "d": 24,
+    "seed": 101,
+    "lr": 0.4,
+    "steps": 400,
+    "every": 50
+  },
+  "summary": {
+    "model": "none",
+    "optimizer": "sgd",
+    "n": 128,
+    "d": 24,
+    "seed": 101,
+    "lr": 0.4,
+    "steps": 400,
+    "every": 50,
+    "event": false,
+    "observed_step": 400,
+    "val_accuracy": 0.12239583333333333,
+    "seconds": 0.5689994579879567,
+    "parameters": 4432
+  },
+  "curve": [
+    {
+      "step": 0,
+      "val_accuracy": 0.12239583333333333,
+      "val_loss": 2.1597706079483032
+    },
+    {
+      "step": 50,
+      "val_accuracy": 0.13671875,
+      "val_loss": 2.089476227760315
+    },
+    {
+      "step": 100,
+      "val_accuracy": 0.1328125,
+      "val_loss": 2.0821950435638428
+    },
+    {
+      "step": 150,
+      "val_accuracy": 0.13671875,
+      "val_loss": 2.0882259607315063
+    },
+    {
+      "step": 200,
+      "val_accuracy": 0.140625,
+      "val_loss": 2.0764440298080444
+    },
+    {
+      "step": 250,
+      "val_accuracy": 0.11197916666666667,
+      "val_loss": 2.0924892028172812
+    },
+    {
+      "step": 300,
+      "val_accuracy": 0.13151041666666666,
+      "val_loss": 2.08117139339447
+    },
+    {
+      "step": 350,
+      "val_accuracy": 0.14973958333333334,
+      "val_loss": 2.0785927772521973
+    },
+    {
+      "step": 400,
+      "val_accuracy": 0.12239583333333333,
+      "val_loss": 2.0835341612497964
+    }
+  ],
+  "diagnostics": [
+    {
+      "step": 0,
+      "gradient_target": 0.0016776599222794175,
+      "attention_target": 0.007369184400886297,
+      "attention_entropy": 4.832449913024902
+    },
+    {
+      "step": 200,
+      "gradient_target": 0.0008595441468060017,
+      "attention_target": 0.007805854082107544,
+      "attention_entropy": 4.81837797164917
+    },
+    {
+      "step": 400,
+      "gradient_target": 0.0009632944129407406,
+      "attention_target": 0.00919543020427227,
+      "attention_entropy": 4.810452461242676
+    }
+  ]
+}

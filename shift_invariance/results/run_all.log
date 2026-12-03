@@ -1,0 +1,21 @@
+blur-delta1_circular_aug0_s0 rc=0
+blur-rect2_circular_aug0_s0 rc=0
+blur-tri3_circular_aug0_s0 rc=0
+blur-bin5_circular_aug0_s0 rc=0
+aps-delta1_circular_aug0_s0 rc=0
+blur-delta1_circular_aug1_s0 rc=0
+blur-rect2_circular_aug1_s0 rc=0
+blur-tri3_circular_aug1_s0 rc=0
+blur-bin5_circular_aug1_s0 rc=0
+nohup: setsid: No such file or directory
+blur-delta1_circular_aug0_s0 (cached)
+blur-rect2_circular_aug0_s0 (cached)
+blur-tri3_circular_aug0_s0 (cached)
+blur-bin5_circular_aug0_s0 (cached)
+aps-delta1_circular_aug0_s0 (cached)
+blur-delta1_circular_aug1_s0 (cached)
+blur-rect2_circular_aug1_s0 (cached)
+blur-tri3_circular_aug1_s0 (cached)
+blur-bin5_circular_aug1_s0 (cached)
+aps-delta1_circular_aug1_s0 rc=0
+blur-delta1_zeros_aug0_s0 rc=0

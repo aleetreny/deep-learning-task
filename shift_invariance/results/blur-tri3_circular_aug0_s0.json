@@ -1,0 +1,28 @@
+{
+ "filt": "tri3",
+ "kind": "blur",
+ "pad": "circular",
+ "aug": 0,
+ "seed": 0,
+ "epochs": 30,
+ "bs": 128,
+ "lr": 0.05,
+ "wd": 0.0005,
+ "grid_n": 1000,
+ "bench": false,
+ "tag": "blur-tri3_circular_aug0_s0",
+ "train_time_s": 7153.0,
+ "n_params": 9413066,
+ "acc_none": 0.8980000019073486,
+ "consistency": 0.9484000205993652,
+ "acc_rand": 0.8929200172424316,
+ "grid_offsets": [
+  0,
+  32
+ ],
+ "grid_frac_invariant_images": 0.8,
+ "grid_worst_case_acc": 0.772,
+ "grid_mean_acc": 0.88533984375,
+ "flip_rate_1px": 0.028999999999999998,
+ "logit_scale": 16.72572898864746
+}

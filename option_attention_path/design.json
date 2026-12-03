@@ -1,0 +1,15 @@
+{
+  "model": ["none", "absolute", "rope", "alibi", "logn", "lstm"],
+  "optimizer": ["adam", "sgd"],
+  "n": [32, 64, 128],
+  "d": [4, 12, 24],
+  "seeds": [201, 202, 203, 204, 205],
+  "max_steps": 1600,
+  "eval_every": 50,
+  "rates": {
+    "attention": {"adam": 0.01, "sgd": 0.4},
+    "lstm": {"adam": 0.01, "sgd": 0.4}
+  },
+  "selection": "For each baseline and optimizer, minimize capped steps summed across the two pilot cells. Break exact ties by summed final validation accuracy, then the smaller rate. Freeze each architecture-family rate across cells and positional interventions.",
+  "primary_contrasts": "For none and LSTM separately by optimizer, compare n=128 minus n=32 at each fixed d, and d=24 minus d=4 at each fixed n. Compare logn minus none at matched n,d,seed. Use time at second consecutive validation accuracy >= 0.90, administrative right censoring at 1600 updates, and restricted mean steps. Position variants and transfer tests are secondary."
+}
