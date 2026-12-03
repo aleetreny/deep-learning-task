@@ -19,13 +19,10 @@ COMP0090_Options_Comparison.md
 # Exploratory / superseded prototype scripts & CSVs
 experiments/EMPIRICAL_RESULTS_SUMMARY.md
 experiments/verify_option2_complete.py
-experiments/verify_option4_complete.py
-experiments/verify_option4_reversal.py
 experiments/option2_test2a_untrained_audit.csv
 experiments/option2_test2b_5fold_cv.csv
 experiments/option2_test2b_uncertain_ood.csv
 experiments/option2_test2c_frozen_trunk.csv
-experiments/option4_*.csv
 
 # LaTeX build intermediates
 paper/*.aux
