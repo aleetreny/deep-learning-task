@@ -20,8 +20,8 @@ from final_experiment import (DISTANCES, EVERY, OPTIMIZERS, OUT, RATES, TEST, TU
 from final_theory import calculate
 
 ROOT = Path(__file__).parent
-START = "<!-- INICIO CIFRAS VERIFICADAS -->"
-STOP = "<!-- FIN CIFRAS VERIFICADAS -->"
+START = "<!-- BEGIN VERIFIED NUMBERS -->"
+STOP = "<!-- END VERIFIED NUMBERS -->"
 PILOT = ROOT / "results"
 
 
@@ -207,7 +207,7 @@ def calculate_summary():
 
 
 def fmt(x, decimals=1):
-    return f"{x:.{decimals}f}".replace(".", ",").replace("-", "−")
+    return f"{x:.{decimals}f}".replace("-", "−")
 
 
 def contrast(stats):
@@ -242,62 +242,62 @@ def replay():
                 require(before == after, f"Training replay differs for {run.name}")
     finally:
         final.OUT = old_output
-    print(f"OK · {len(runs)} reentrenamientos idénticos a los JSON guardados en CPU")
+    print(f"OK · {len(runs)} CPU retrainings identical to the saved JSON")
 
 
 def report_metrics(data, theory):
     counts = data["counts"]
     cs = data["contrasts"]
     cells = data["cells"]
-    cite = [f"{n:,}".replace(",", ".") for n in source_counts()]
-    lines = [f"Dos índices consultados el 3 de diciembre de 2026 registran {cite[0]} citas "
-             f"en OpenAlex y {cite[1]} en Google Scholar. Los recuentos corresponden al artículo "
-             "completo y a coberturas distintas. Semantic Scholar limitó las consultas y se omite su "
-             "cifra. [OpenAlex](results/final/openalex_verified.json) · [Google Scholar](results/final/scholar_verified.json).",
+    cite = [f"{n:,}" for n in source_counts()]
+    lines = [f"Two indexes checked on 3 December 2026 give {cite[0]} citations "
+             f"in OpenAlex and {cite[1]} in Google Scholar. Both counts are for the whole paper and the "
+             "indexes have different coverage. Semantic Scholar rate-limited our queries, so its count is "
+             "left out. [OpenAlex](results/final/openalex_verified.json) · [Google Scholar](results/final/scholar_verified.json).",
              "",
-             f"El piloto incluye {counts['pilot']} corridas de ajuste, {counts['original']} de la malla, "
-             f"{counts['sensitivity']} de sensibilidad de arquitectura y {counts['rate_sensitivity']} de tasa. "
-             f"La ampliación incluye {counts['tune']} corridas de ajuste, {counts['test']} con tasa elegida, "
-             f"{counts['fixed'] + counts['reverse']} con tasa de referencia, {counts['grid']} de malla fresca "
-             f"y {counts['position']} de posición y profundidad, además de {counts['mechanisms']} de mecanismos. Se usaron {counts['tuning_seeds']} semillas "
-             f"de ajuste por tasa y {counts['seeds']} de evaluación por celda.", "",
-             "### Tiempo hasta dos confirmaciones del 90 %", "",
-             "| Comparación (pasos restringidos) | Adam, Δ [IC] | SGD, Δ [IC] |",
+             f"The pilot has {counts['pilot']} tuning runs, {counts['original']} grid runs, "
+             f"{counts['sensitivity']} architecture-sensitivity runs and {counts['rate_sensitivity']} rate runs. "
+             f"The final study has {counts['tune']} tuning runs, {counts['test']} at the selected rate, "
+             f"{counts['fixed'] + counts['reverse']} at the reference rate, {counts['grid']} on the fresh grid "
+             f"and {counts['position']} positional and depth runs, plus {counts['mechanisms']} mechanism runs. We used {counts['tuning_seeds']} tuning seeds "
+             f"per rate and {counts['seeds']} evaluation seeds per cell.", "",
+             "### Time until two consecutive checks at 90%", "",
+             "| Comparison (restricted mean steps) | Adam, Δ [CI] | SGD, Δ [CI] |",
              "|---|---:|---:|"]
-    rows = [("Atención, añadir distractores con ajuste por celda", "base_length"),
-            ("Atención, efecto de longitud a d=4 con ajuste por celda", "base_length_d4"),
-            ("Atención, efecto de longitud a d=24 con ajuste por celda", "base_length_d24"),
-            ("Atención, aumentar distancia con ajuste por celda", "base_distance"),
-            ("Atención, añadir distractores con tasa fija", "fixed_length"),
-            ("Atención, añadir distractores en la malla fresca", "grid_length"),
-            ("Atención, aumentar distancia en la malla fresca", "grid_distance"),
-            ("LSTM estándar, añadir distractores", "lstm_length"),
-            ("LSTM estándar, aumentar distancia", "lstm_distance"),
-            ("Chrono menos estándar a distancia larga", "chrono_long"),
-            ("Chrono menos estándar a distancia larga, tasa fija", "chrono_match_lr"),
-            ("Escala log menos base, largo y tasa fija", "fixed_logn"),
-            ("Escala log solo hacia delante, tasa fija", "fixed_sharpen_only"),
-            ("Escala log solo en la derivada del logit, tasa fija", "fixed_score_backward"),
-            ("Escala log menos base, largo y tasas ajustadas", "test_logn"),
-            ("Amplificar gradiente de marca en largo", "fixed_marker"),
-            ("Atenuar gradiente de marca en corto", "fixed_marker_down"),
-            ("Recuperación asociativa, añadir distractores", "recall_length"),
-            ("Recuperación asociativa, escala log en largo", "recall_logn"),
-            ("Recuperación asociativa, escala log en largo con tasa común", "recall_match_lr")]
+    rows = [("Attention, add distractors, rate tuned per cell", "base_length"),
+            ("Attention, length effect at d=4, rate tuned per cell", "base_length_d4"),
+            ("Attention, length effect at d=24, rate tuned per cell", "base_length_d24"),
+            ("Attention, increase distance, rate tuned per cell", "base_distance"),
+            ("Attention, add distractors, fixed rate", "fixed_length"),
+            ("Attention, add distractors, fresh grid", "grid_length"),
+            ("Attention, increase distance, fresh grid", "grid_distance"),
+            ("Standard LSTM, add distractors", "lstm_length"),
+            ("Standard LSTM, increase distance", "lstm_distance"),
+            ("Chrono minus standard, long distance", "chrono_long"),
+            ("Chrono minus standard, long distance, fixed rate", "chrono_match_lr"),
+            ("Log scale minus baseline, long, fixed rate", "fixed_logn"),
+            ("Log scale forward only, fixed rate", "fixed_sharpen_only"),
+            ("Log scale in the logit derivative only, fixed rate", "fixed_score_backward"),
+            ("Log scale minus baseline, long, tuned rates", "test_logn"),
+            ("Boost marker gradient, long context", "fixed_marker"),
+            ("Shrink marker gradient, short context", "fixed_marker_down"),
+            ("Associative recall, add distractors", "recall_length"),
+            ("Associative recall, log scale, long", "recall_logn"),
+            ("Associative recall, log scale, long, common rate", "recall_match_lr")]
     lines.extend(f"| {label} | {contrast(cs['adam'][k])} | {contrast(cs['sgd'][k])} |" for label, k in rows)
-    lines.extend(("", "IC percentiles del 95 % por remuestreo de semillas emparejadas. Las comparaciones "
-                  "promedian distancias o longitudes dentro de cada semilla cuando corresponda. En la "
-                  "tarea con marca el horizonte es 1.000 pasos y en recuperación asociativa es 1.400.", "",
-                  "| Tasa ajustada | Adam, eventos / total | SGD, eventos / total |",
+    lines.extend(("", "95% percentile intervals from resampling paired seeds. Where relevant, comparisons "
+                  "average over distances or lengths within each seed. The budget is 1,000 steps in the "
+                  "marker task and 1,400 in associative recall.", "",
+                  "| Tuned rate | Adam, events / total | SGD, events / total |",
                   "|---|---:|---:|"))
     groups = [
-        ("Atención base", "base", (32, 128), DISTANCES),
-        ("LSTM estándar, distancia corta", "lstm", (32, 128), (4,)),
-        ("LSTM estándar, distancia larga", "lstm", (32, 128), (24,)),
-        ("Chrono, distancia larga", "chrono", (32, 128), (24,)),
-        ("Recuperación base, corto", "recall", (32,), (0,)),
-        ("Recuperación base, largo", "recall", (128,), (0,)),
-        ("Recuperación con escala log, largo", "recall_log", (128,), (0,))]
+        ("Attention baseline", "base", (32, 128), DISTANCES),
+        ("Standard LSTM, short distance", "lstm", (32, 128), (4,)),
+        ("Standard LSTM, long distance", "lstm", (32, 128), (24,)),
+        ("Chrono, long distance", "chrono", (32, 128), (24,)),
+        ("Recall baseline, short", "recall", (32,), (0,)),
+        ("Recall baseline, long", "recall", (128,), (0,)),
+        ("Recall with log scale, long", "recall_log", (128,), (0,))]
     for label, arm, ns, ds in groups:
         summaries = [[cells["test"][f"{arm}|{opt}|{n}|{d}"] for n, d in product(ns, ds)]
                      for opt in OPTIMIZERS]
@@ -308,24 +308,24 @@ def report_metrics(data, theory):
     rescue = cs["sgd"]["fixed_marker"]
     fractions = [-r / v for v, r in zip(delay["diff"], rescue["diff"])]
     gap = -rescue["mean"] / delay["mean"]
-    lines.extend(("", f"Con SGD a tasa fija, el rescate medio de la marca equivale al "
-                  f"**{fmt(100 * gap)} %** del contraste de longitud. Los cocientes por semilla "
-                  f"van de {fmt(100 * min(fractions))} % a {fmt(100 * max(fractions))} %."))
-    lines.extend(("", "La mediana emparejada del contraste de longitud ajustado con Adam es "
-                  f"{fmt(cs['adam']['base_length']['median'])} pasos. Los intervalos y las medias "
-                  "por distancia conservan la corrida censurada.", "",
-                  "| Sensibilidad al umbral, tasa ajustada | Adam, Δ a 80 % / 95 % | SGD, Δ a 80 % / 95 % |",
+    lines.extend(("", f"With SGD at a fixed rate, the mean marker rescue equals "
+                  f"**{fmt(100 * gap)}%** of the length contrast. Per-seed ratios "
+                  f"range from {fmt(100 * min(fractions))}% to {fmt(100 * max(fractions))}%."))
+    lines.extend(("", "The paired median of the tuned length contrast with Adam is "
+                  f"{fmt(cs['adam']['base_length']['median'])} steps. The intervals and per-distance means "
+                  "keep the censored run.", "",
+                  "| Threshold sensitivity, tuned rate | Adam, Δ at 80% / 95% | SGD, Δ at 80% / 95% |",
                   "|---|---:|---:|"))
-    for label, key in (("Atención, longitud", "base_length"), ("LSTM estándar, distancia", "lstm_distance")):
+    for label, key in (("Attention, length", "base_length"), ("Standard LSTM, distance", "lstm_distance")):
         values = [" / ".join(fmt(cs[opt][f"{key}_{q}"]["mean"]) for q in ("t80", "t95"))
                   for opt in OPTIMIZERS]
         lines.append(f"| {label} | {' | '.join(values)} |")
-    lines.extend(("", "### Posición y profundidad con tasa fija", "",
-        "| Variante | Δ distancia a n=128, SGD [IC] | Δ longitud, Adam / SGD | "
-        "Prueba en distancia nueva / sin marca, Adam |", "|---|---:|---:|---:|"))
-    for key, label in (("none", "Sin posición"), ("absolute", "Absoluta"), ("sinusoidal", "Sinusoidal"),
-                       ("rope", "RoPE"), ("alibi", "ALiBi"), ("causal2", "Dos capas causales"),
-                       ("global2", "Dos capas globales")):
+    lines.extend(("", "### Position and depth at a fixed rate", "",
+        "| Variant | Δ distance at n=128, SGD [CI] | Δ length, Adam / SGD | "
+        "Test at new distance / without marker, Adam |", "|---|---:|---:|---:|"))
+    for key, label in (("none", "No positions"), ("absolute", "Learned absolute"), ("sinusoidal", "Sinusoidal"),
+                       ("rope", "RoPE"), ("alibi", "ALiBi"), ("causal2", "Two causal layers"),
+                       ("global2", "Two global layers")):
         source = "grid" if key == "none" else "position"
         a, b = (cells[source][f"{key}|sgd|128|{d}"]["seed_times"] for d in (24, 4))
         cut = contrast(stats([x-y for x, y in zip(a, b)]))
@@ -333,31 +333,31 @@ def report_metrics(data, theory):
         long_delta = " / ".join(fmt(cs[opt][length_key]["mean"]) for opt in OPTIMIZERS)
         holdout = [cells[source][f"{key}|adam|{n}|{d}"]["accuracy"] for n,d in
                    product((32, 128), DISTANCES)]
-        transfer = " / ".join(fmt(100 * mean(h[i] for h in holdout)) + " %" for i in (1, 2))
+        transfer = " / ".join(fmt(100 * mean(h[i] for h in holdout)) + "%" for i in (1, 2))
         lines.append(f"| {label} | {cut} | {long_delta} | {transfer} |")
-    lines.extend(("", "### Escala del gradiente y de la actualización", ""))
+    lines.extend(("", "### Size of the gradient and of the update", ""))
     def ratio(key, opt, arm1, arm0, n1=128, n0=32):
         means = [mean(r[key] for r in theory["init"] if (r["n"], r["opt"], r["arm"]) == (n,opt,arm))
                  for n,arm in ((n1,arm1),(n0,arm0))]
         return means[0] / means[1]
     lines.extend((
-        "A distancia corta, el cociente largo/corto de normas medias es "
-        f"**{fmt(ratio('grad', 'sgd', 'base', 'base'),3)}** para el gradiente de la marca, "
-        f"{fmt(ratio('key_grad', 'sgd', 'base', 'base'),3)} para el gradiente de la proyección K compartida, "
-        f"{fmt(ratio('update', 'sgd', 'base', 'base'),3)} para la actualización de marca con SGD y "
-        f"{fmt(ratio('update', 'adam', 'base', 'base'),3)} con Adam. "
-        "La razón largo/corto del diagnóstico señal/dispersión por ejemplo de la marca es "
+        "At short distance, the long/short ratio of mean norms is "
+        f"**{fmt(ratio('grad', 'sgd', 'base', 'base'),3)}** for the marker gradient, "
+        f"{fmt(ratio('key_grad', 'sgd', 'base', 'base'),3)} for the gradient of the shared K projection, "
+        f"{fmt(ratio('update', 'sgd', 'base', 'base'),3)} for the marker update with SGD and "
+        f"{fmt(ratio('update', 'adam', 'base', 'base'),3)} with Adam. "
+        "The long/short ratio of the per-example signal-to-spread diagnostic for the marker is "
         f"{fmt(ratio('signal_noise', 'sgd', 'base', 'base'),3)}. "
-        "La amplificación aplicada a la marca en el contexto largo multiplica la norma de su primera "
-        f"actualización por {fmt(ratio('update', 'sgd', 'modified', 'base', 128,128),3)} con SGD "
-        f"y por {fmt(ratio('update', 'adam', 'modified', 'base', 128,128),3)} con Adam.",
+        "Boosting the marker in the long context multiplies the norm of its first "
+        f"update by {fmt(ratio('update', 'sgd', 'modified', 'base', 128,128),3)} with SGD "
+        f"and by {fmt(ratio('update', 'adam', 'modified', 'base', 128,128),3)} with Adam.",
         "",
-        f"En el LSTM del piloto el cociente de normas a n=32 entre d=24 y d=4 fue "
+        f"In the pilot LSTM, the norm ratio at n=32 between d=24 and d=4 was "
         f"{fmt(data['pilot_gradient']['lstm|32|24'] / data['pilot_gradient']['lstm|32|4'],6)}. "
-        "El control que altera solo el sesgo de olvido multiplicó la norma inicial a distancia larga "
-        f"por {fmt(data['pilot_gradient']['forget2|32|24'] / data['pilot_gradient']['lstm|32|24'])}.",
+        "The control that changes only the forget bias multiplied the initial norm at long distance "
+        f"by {fmt(data['pilot_gradient']['forget2|32|24'] / data['pilot_gradient']['lstm|32|24'])}.",
         "",
-        "Pasos del control determinista con un único margen entrenable y objetivo de masa 1/2.", "",
+        "Steps of the deterministic control with a single trainable margin and a target mass of 1/2.", "",
         "| N | SGD | Adam |", "|---:|---:|---:|"))
     scalar = {(r["n"], r["optimizer"]): r["steps"] for r in theory["scalar"]}
     for n in sorted({n for n, _ in scalar}):
@@ -368,19 +368,19 @@ def report_metrics(data, theory):
 def executive_metrics(data):
     s = data["contrasts"]
     return "\n".join([
-        f"- **Más distractores, mismo salto.** Con tasas ajustadas por condición, el retraso "
-        f"en pasos fue {contrast(s['adam']['base_length'])} con Adam y "
-        f"{contrast(s['sgd']['base_length'])} con SGD.",
-        f"- **Intervención sobre el gradiente de la marca.** Con tasa fija y sin tocar la pasada "
-        f"hacia delante, el cambio en contexto largo fue {contrast(s['adam']['fixed_marker'])} "
-        f"con Adam y {contrast(s['sgd']['fixed_marker'])} con SGD. El cambio con SGD recuperó "
-        f"el {fmt(-100*s['sgd']['fixed_marker']['mean']/s['sgd']['fixed_length']['mean'])} % del retraso "
-        "a tasa fija.",
-        f"- **Recuperación asociativa.** El coste de añadir claves distractoras fue "
-        f"{contrast(s['adam']['recall_length'])} con Adam y "
-        f"{contrast(s['sgd']['recall_length'])} con SGD.",
+        f"- **More distractors, same hop.** With rates tuned per condition, the delay "
+        f"in steps was {contrast(s['adam']['base_length'])} with Adam and "
+        f"{contrast(s['sgd']['base_length'])} with SGD.",
+        f"- **Intervention on the marker gradient.** At a fixed rate and with the forward pass "
+        f"untouched, the change in the long context was {contrast(s['adam']['fixed_marker'])} "
+        f"with Adam and {contrast(s['sgd']['fixed_marker'])} with SGD. The SGD change recovered "
+        f"{fmt(-100*s['sgd']['fixed_marker']['mean']/s['sgd']['fixed_length']['mean'])}% of the delay "
+        "at a fixed rate.",
+        f"- **Associative recall.** The cost of adding distractor keys was "
+        f"{contrast(s['adam']['recall_length'])} with Adam and "
+        f"{contrast(s['sgd']['recall_length'])} with SGD.",
         "",
-        "Entre corchetes, IC percentiles del 95 % para diferencias emparejadas en pasos restringidos."
+        "Brackets give 95% percentile intervals for paired differences in restricted mean steps."
     ])
 
 
@@ -421,11 +421,11 @@ def main():
         section(ROOT / name, body, args.write)
     c = summary["counts"]
     print(f"OK · pilot {c['pilot']} + {c['original']} + {c['sensitivity']} + {c['rate_sensitivity']}, "
-          f"final {c['tune']} + {c['test']} + {c['fixed']} + {c['reverse']} + {c['mechanisms']} + {c['grid']} + {c['position']} corridas")
-    print(f"OK · {len(summary['rates'])} tasas reconstruidas, semillas separadas, "
-          "curvas y censura verificadas")
-    print(f"OK · {sum(map(len, theory.values()))} controles float64 reproducidos, "
-          "dos extractos de citas y cifras de ambos informes comprobados")
+          f"final {c['tune']} + {c['test']} + {c['fixed']} + {c['reverse']} + {c['mechanisms']} + {c['grid']} + {c['position']} runs")
+    print(f"OK · {len(summary['rates'])} rates rebuilt, seeds kept separate, "
+          "curves and censoring checked")
+    print(f"OK · {sum(map(len, theory.values()))} float64 controls reproduced, "
+          "two citation snapshots and the numbers in both reports checked")
     if args.replay:
         replay()
 

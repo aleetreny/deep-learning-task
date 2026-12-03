@@ -11,7 +11,7 @@
 \usepackage{enumitem}
 \setlist{itemsep=2pt,topsep=3pt}
 \emergencystretch=3em
-\graphicspath{{../results/final/en/}}
+\graphicspath{{../results/final/}}
 
 \title{A short path is not a strong path\\[4pt]
 \large Proposal, results and code for the COMP0090 group report}
@@ -118,7 +118,7 @@ In total there are 1{,}778 final runs (408 tuning, 340 at the tuned rate, 200 at
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=\linewidth]{fig1_aprendizaje.pdf}
+\includegraphics[width=\linewidth]{fig1_learning.pdf}
 \caption{Fraction of seeds that have not yet reached the threshold, at the rate tuned for each condition. Top: attention without positions, where long contexts (red) are slower than short ones (blue) at both distances with SGD, and much less so with Adam. Bottom: the standard LSTM never learns $d=24$ (dashed, censored), while chrono initialisation (dotted) learns it with the same graph.}\label{fig:main}
 \end{figure}
 
@@ -169,13 +169,13 @@ Associative recall, $\log n$ temperature, common rate & $-$2.5 [$-$7.5, 0.0] & $
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=\linewidth]{fig2_intervenciones.pdf}
+\includegraphics[width=\linewidth]{fig2_interventions.pdf}
 \caption{(A) Long/short ratio of the norm of the first update on the marker embedding. SGD inherits the 1/4 dilution, Adam removes it. (B) Paired change in restricted mean steps for each intervention at a fixed rate. Faint points are seeds, bars are 95\% intervals.}\label{fig:interv}
 \end{figure}
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=\linewidth]{fig3_controles.pdf}
+\includegraphics[width=\linewidth]{fig3_controls.pdf}
 \caption{(A) Single trainable margin: SGD time grows linearly with the number of keys and Adam time logarithmically, as derived. (B) Test accuracy with Adam when the marker is moved to a new distance or removed. Learned positional schemes pick up a position shortcut. The dotted line is chance (12.5\%).}\label{fig:controls}
 \end{figure}
 
@@ -228,10 +228,10 @@ Everything is in the folder \texttt{option\_attention\_path/} of this branch. Th
 \item \texttt{extensions.py}: the fresh $n\times d$ grid and the positional and depth variants.
 \item \texttt{final\_theory.py}: float64 checks of the derivations and the scalar margin model.
 \item \texttt{verify\_all.py}: recomputes every quoted number from the saved runs and fails loudly on any mismatch. With \texttt{--replay} it also retrains three runs and compares them with the saved JSON.
-\item \texttt{plot\_final.py}, \texttt{plot\_final\_en.py}: figures (Spanish and English labels).
-\item \texttt{experiment.py}, \texttt{sensitivity.py}, \texttt{analyze.py}, \texttt{verify\_gradients.py}: the earlier pilot.
+\item \texttt{plot\_final.py}: the figures in this document.
+\item \texttt{experiment.py}, \texttt{sensitivity.py}, \texttt{analyze.py}, \texttt{verify\_gradients.py}: the earlier pilot, with its figures in \texttt{results/}.
 \item \texttt{results/final/}: all run JSONs, \texttt{summary.json}, \texttt{selected\_rates.json}, \texttt{theory.json} and \texttt{verification.log}.
-\item \texttt{REPORT\_FINAL.md}: the long notes this document is based on, in Spanish, with every source linked.
+\item \texttt{REPORT\_FINAL.md}: the long notes this document is based on, with every source linked. \texttt{EXECUTIVE\_SUMMARY.md} is a one-page version.
 \end{itemize}
 From inside the folder:
 \begin{verbatim}
@@ -240,7 +240,7 @@ python extensions.py grid --jobs 4
 python extensions.py position --jobs 4
 python final_theory.py
 python verify_all.py --replay
-python plot_final_en.py
+python plot_final.py
 \end{verbatim}
 The commands skip runs whose results already exist, so \texttt{python verify\_all.py} alone checks the saved numbers in a few seconds.
 

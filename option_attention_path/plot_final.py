@@ -1,4 +1,4 @@
-"""Vector and raster figures for the coursework evidence."""
+"""Vector and raster figures for the final study."""
 import json
 import os
 
@@ -44,7 +44,7 @@ def survival(ax, rows, color, style, label):
 def learning(summary):
     fig, axes = plt.subplots(2, 2, figsize=(8.4, 5.5), sharex=True, sharey=True, layout="constrained")
     for col, opt in enumerate(OPT):
-        for row, (arm, title) in enumerate((("base", "Atención sin posición"), ("lstm", "LSTM estándar y chrono"))):
+        for row, (arm, title) in enumerate((("base", "Attention, no positions"), ("lstm", "Standard and chrono LSTM"))):
             ax = axes[row, col]
             for n, color in ((32, ADAM), (128, SGD)):
                 for d, style in ((4, "-"), (24, "--")):
@@ -58,11 +58,11 @@ def learning(summary):
     handles = [Line2D([], [], color=c, lw=2, label=f"n={n}") for c, n in ((ADAM, 32), (SGD, 128))]
     handles += [Line2D([], [], color="#52565b", lw=2, ls=ls, label=label) for ls, label in
                 (("-", "d=4"), ("--", "d=24"), (":", "Chrono, d=24"))]
-    handles.append(Line2D([], [], color="#52565b", marker="+", lw=0, label="Censura"))
+    handles.append(Line2D([], [], color="#52565b", marker="+", lw=0, label="Censored"))
     fig.legend(handles=handles, loc="outside upper center", ncol=6, frameon=False)
-    fig.supxlabel("Actualizaciones · tasa elegida para cada condición")
-    fig.supylabel("Fracción pendiente de confirmar el 90 %")
-    save(fig, "fig1_aprendizaje")
+    fig.supxlabel("Updates (learning rate tuned per condition)")
+    fig.supylabel("Fraction not yet at 90% (twice in a row)")
+    save(fig, "fig1_learning")
 
 
 def interventions(summary, theory):
@@ -78,11 +78,11 @@ def interventions(summary, theory):
     left.axhline(1, color="0.35", ls="--", lw=0.9)
     left.axhline(33/129, color="0.35", ls=":", lw=0.9)
     left.set(xticks=(0,1), xticklabels=("Adam", "SGD"), xlim=(-0.6,1.6), ylim=(0,1.16),
-             ylabel="Norma de actualización · largo / corto", title="A   Primer paso en la marca")
+             ylabel="Marker update norm, long / short", title="A   First step on the marker")
     left.grid(axis="y", alpha=0.2)
-    pairs = [("fixed_marker", "Marca amplificada · largo"), ("fixed_marker_down", "Marca atenuada · corto"),
-             ("fixed_logn", "Temperatura completa"), ("fixed_sharpen_only", "Solo hacia delante"),
-             ("fixed_score_backward", "Solo derivada Q/K")]
+    pairs = [("fixed_marker", "Marker grad boosted, long"), ("fixed_marker_down", "Marker grad shrunk, short"),
+             ("fixed_logn", "Full log-n temperature"), ("fixed_sharpen_only", "Forward only"),
+             ("fixed_score_backward", "Q/K derivative only")]
     for ymax, (key, _) in enumerate(pairs):
         for opt, color, offset in zip(OPT, COLORS, (-0.13, 0.13)):
             v = summary["contrasts"][opt][key]
@@ -91,11 +91,11 @@ def interventions(summary, theory):
             right.plot(v["mean"], ymax+offset, "o", color=color, ms=4.4, label=opt.upper() if ymax == 0 else None)
     right.axvline(0, color="0.35", ls="--", lw=0.9)
     right.set(yticks=range(len(pairs)), yticklabels=[label for _, label in pairs],
-              ylim=(len(pairs)-0.55, -0.55), xlabel="Cambio en pasos restringidos frente a base",
-              title="B   Intervenciones a tasa fija")
+              ylim=(len(pairs)-0.55, -0.55), xlabel="Change in restricted mean steps vs baseline",
+              title="B   Interventions at fixed rate")
     right.grid(axis="x", alpha=0.2)
     right.legend(loc="lower right", frameon=False)
-    save(fig, "fig2_intervenciones")
+    save(fig, "fig2_interventions")
 
 
 def checks(summary, theory):
@@ -103,8 +103,8 @@ def checks(summary, theory):
     for opt, color in zip(OPT, COLORS):
         data = [r for r in theory["scalar"] if r["optimizer"] == opt]
         left.plot([r["n"] for r in data], [r["steps"] for r in data], "o-", color=color, label=opt.upper())
-    left.set(xscale="log", yscale="log", title="A   Un único margen entrenable", xlabel="Número de claves",
-             ylabel="Pasos hasta asignar la mitad de la masa")
+    left.set(xscale="log", yscale="log", title="A   One trainable margin", xlabel="Number of keys",
+             ylabel="Steps to put half the mass on the target")
     ns = sorted({r["n"] for r in theory["scalar"]})
     left.set_xticks(ns, labels=[str(n) for n in ns])
     left.xaxis.set_minor_locator(NullLocator())
@@ -113,12 +113,12 @@ def checks(summary, theory):
     left.grid(alpha=0.2)
 
     variants = ("none", "absolute", "sinusoidal", "rope", "alibi", "causal2", "global2")
-    labels = ("Sin posición", "Absoluta", "Sinusoidal", "RoPE", "ALiBi", "2 capas causales", "2 capas globales")
+    labels = ("No positions", "Learned absolute", "Sinusoidal", "RoPE", "ALiBi", "2 causal layers", "2 global layers")
     for j, model in enumerate(variants):
         source = "grid" if model == "none" else "position"
         points = np.asarray([summary["cells"][source][f"{model}|adam|{n}|{d}"]["accuracy"]
                              for n in (32, 128) for d in (4, 24)])
-        for i, (label, color) in enumerate(zip(("Distancia original", "Distancia nueva", "Sin marca"),
+        for i, (label, color) in enumerate(zip(("Trained distance", "New distance", "No marker"),
                                                ("#242b31", ADAM, SGD))):
             right.scatter(points[:,i] * 100, np.full(len(points), j + (i-1)*0.19),
                           color=color, alpha=0.32, s=13)
@@ -126,10 +126,10 @@ def checks(summary, theory):
                        ms=8, mew=2, label=label if j == 0 else None)
     right.axvline(12.5, color="0.45", ls=":", lw=0.9)
     right.set(yticks=range(len(variants)), yticklabels=labels, ylim=(len(variants)-0.6, -0.6),
-              xlim=(0,105), xlabel="Exactitud de prueba (%) · Adam", title="B   Trasladar o retirar la marca")
+              xlim=(0,105), xlabel="Test accuracy (%), Adam", title="B   Moving or removing the marker")
     right.grid(axis="x", alpha=0.2)
     right.legend(loc="lower center", bbox_to_anchor=(0.54,-0.30), ncol=3, frameon=False, fontsize=8)
-    save(fig, "fig3_controles")
+    save(fig, "fig3_controls")
 
 
 if __name__ == "__main__":

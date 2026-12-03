@@ -1,4 +1,5 @@
-OK · pilot 16 + 540 + 80 + 20, final 408 + 340 + 160 + 40 + 170 + 180 + 480 corridas
-OK · 34 tasas reconstruidas, semillas separadas, curvas y censura verificadas
-OK · 178 controles float64 reproducidos, dos extractos de citas y cifras de ambos informes comprobados
-OK · 3 reentrenamientos idénticos a los JSON guardados en CPU
+OK · pilot 16 + 540 + 80 + 20, final 408 + 340 + 160 + 40 + 170 + 180 + 480 runs
+OK · 34 rates rebuilt, seeds kept separate, curves and censoring checked
+OK · 178 float64 controls reproduced, two citation snapshots and the numbers in both reports checked
+OK · 3 CPU retrainings identical to the saved JSON
+$PY verify_all.py --replay  10.89s user 4.54s system 140% cpu 10.997 total

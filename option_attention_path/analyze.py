@@ -19,9 +19,9 @@ import matplotlib.pyplot as plt
 
 from experiment import THRESHOLD, make_runs
 
-LABELS = dict(none="Sin posición", lstm="LSTM", logn="Escala log",
-              alibi="ALiBi", rope="RoPE", absolute="Absoluta", causal2="Causal (2 capas)",
-              forget2="LSTM (+2 olvido)")
+LABELS = dict(none="No positions", lstm="LSTM", logn="Log scale",
+              alibi="ALiBi", rope="RoPE", absolute="Absolute", causal2="Causal (2 layers)",
+              forget2="LSTM (+2 forget bias)")
 OPTIMIZERS = ("adam", "sgd")
 COLORS = {4: "#2c668b", 12: "#8b5729", 24: "#8c365a"}
 
@@ -167,9 +167,9 @@ def plot_survival(rows):
             ax.grid(alpha=0.2)
             ax.set(xlim=(0, 1600), ylim=(-0.04, 1.04), xticks=(0, 400, 800, 1200, 1600))
     axes[0, 0].legend(ncol=2, fontsize=7, frameon=False, loc="center right")
-    fig.supylabel("Fracción de semillas que aún no alcanza el umbral")
-    fig.supxlabel("Actualizaciones (+ censura administrativa)")
-    save_figure(fig, "fig1_censura")
+    fig.supylabel("Fraction of seeds not yet at threshold")
+    fig.supxlabel("Updates (+ administrative censoring)")
+    save_figure(fig, "pilot_fig1_censoring")
 
 
 def plot_gradients(cells):
@@ -184,24 +184,24 @@ def plot_gradients(cells):
         if model == "none":
             base = group[0]["init_gradient"]
             ax.plot([32, 64, 128], base * 33 / np.array([33, 65, 129]), "k:",
-                    label="Referencia ∝ 1/(n+1)")
+                    label="Reference ∝ 1/(n+1)")
             ax.set_yscale("log")
         else:
             ax.set_yscale("log")
         ticks = (32, 64, 128) if x == "n" else (4, 12, 24)
         ax.set(title=LABELS[model], xlabel=x, xticks=ticks,
-               ylabel="Norma media del gradiente inicial")
+               ylabel="Mean initial gradient norm")
         ax.grid(alpha=0.2)
         ax.legend(fontsize=8, frameon=False)
-    save_figure(fig, "fig2_gradiente")
+    save_figure(fig, "pilot_fig2_gradient")
 
 
 def plot_transfer(rows):
     fig, axes = plt.subplots(1, 2, figsize=(9, 4.8), sharex=True, sharey=True, layout="constrained")
     models = ("none", "logn", "absolute", "rope", "alibi", "lstm")
-    measures = (("test_matched", "Distancia de entrenamiento", "#2c668b"),
-                ("test_new_distance", "Distancia nueva", "#936024"),
-                ("test_no_marker", "Sin marca", "#8c365a"))
+    measures = (("test_matched", "Training distance", "#2c668b"),
+                ("test_new_distance", "New distance", "#936024"),
+                ("test_no_marker", "No marker", "#8c365a"))
     for ax, opt in zip(axes, OPTIMIZERS):
         for i, model in enumerate(models):
             group = [r for r in rows if r["model"] == model and r["optimizer"] == opt]
@@ -217,16 +217,16 @@ def plot_transfer(rows):
         ax.tick_params(axis="x", labelrotation=30)
     handles, labels = axes[0].get_legend_handles_labels()
     fig.legend(handles, labels, loc="outside upper center", ncol=3, fontsize=8, frameon=False)
-    fig.supylabel("Exactitud final de prueba")
-    save_figure(fig, "fig3_transferencia")
+    fig.supylabel("Final test accuracy")
+    save_figure(fig, "pilot_fig3_transfer")
 
 
 def plot_temperature(rows):
     fig, ax = plt.subplots(figsize=(6.5, 3.4), layout="constrained")
-    settings = (("none", "sgd", "-", "#8c365a", "SGD · estándar"),
-                ("logn", "sgd", "--", "#8c365a", "SGD · escala log"),
-                ("none", "adam", "-", "#2c668b", "Adam · estándar"),
-                ("logn", "adam", "--", "#2c668b", "Adam · escala log"))
+    settings = (("none", "sgd", "-", "#8c365a", "SGD · standard"),
+                ("logn", "sgd", "--", "#8c365a", "SGD · log scale"),
+                ("none", "adam", "-", "#2c668b", "Adam · standard"),
+                ("logn", "adam", "--", "#2c668b", "Adam · log scale"))
     lengths = (32, 64, 128)
     for model, opt, style, color, label in settings:
         means = [np.mean([r["observed_step"] for r in rows
@@ -234,11 +234,11 @@ def plot_temperature(rows):
                  for n in lengths]
         ax.plot(lengths, means, linestyle=style, marker="o" if style == "-" else "s",
                 color=color, linewidth=2, label=label)
-    ax.set(xlabel="Longitud del contexto (tokens antes de la consulta)",
-           ylabel="Media de pasos al 90%", xticks=lengths, ylim=(0, 485))
+    ax.set(xlabel="Context length (tokens before the query)",
+           ylabel="Mean steps to 90%", xticks=lengths, ylim=(0, 485))
     ax.grid(axis="y", alpha=0.2)
     ax.legend(loc="upper left", frameon=False, fontsize=8)
-    save_figure(fig, "fig4_temperatura")
+    save_figure(fig, "pilot_fig4_temperature")
 
 
 if __name__ == "__main__":
