@@ -6,7 +6,7 @@ These are the long-form notes behind `docs/proposal.pdf`. Every number between t
 
 ## 1. Claim and decision
 
-**We recommend this topic.** The claim is influential, specific to deep learning, and allows a controlled test that a general benchmark cannot give. The defensible result is a **refinement**. A short path avoids chaining many temporal transformations, but how easily a model learns also depends on how much credit the relevant input receives, on how that credit changes when distractors are added, and on what update the optimiser applies. With softmax attention, distractors can cost learning time even when the relevant edge stays direct. In an LSTM, the initial gate biases can completely change whether a long distance is learnable, with the same graph.
+**Why this topic.** The claim is influential, specific to deep learning, and allows a controlled test that a general benchmark cannot give. The defensible result is a **refinement**. A short path avoids chaining many temporal transformations, but how easily a model learns also depends on how much credit the relevant input receives, on how that credit changes when distractors are added, and on what update the optimiser applies. With softmax attention, distractors can cost learning time even when the relevant edge stays direct. In an LSTM, the initial gate biases can completely change whether a long distance is learnable, with the same graph.
 
 In §4, Vaswani et al. write: “The shorter these paths between any combination of positions in the input and output sequences, the easier it is to learn long-range dependencies”. Their Table 1 compares \(O(1)\) for global attention with \(O(n)\) for recurrence, as a worst case over pairs of positions. The text presents path length as **one factor**, and the paper's translation results evaluate a complete system. We test a stronger, checkable reading, namely that a path of fixed length is enough to keep learning easy as distractors are added. [NeurIPS 2017, §4 and Table 1](https://papers.neurips.cc/paper_files/paper/2017/file/3f5ee243547dee91fbd053c1c4a845aa-Paper.pdf#page=6).
 
@@ -216,19 +216,9 @@ With SGD, the full logarithmic scale reduces the time at a fixed rate, with a sm
 
 ALiBi makes a distance cost visible even with a direct edge. The rates are common and the transfer test shows whether a better within-distance time comes with worse generalisation. Two causal layers can use prefixes, while two global layers keep the symmetry. Architecture and parameter count are controlled between the two masks. The causal versus global contrast still changes which neighbours each position attends to.
 
-**What would still lower the mark:** claiming that Adam removes the length difference or explains it on its own, extrapolating the scalar law to deep networks, adding the two temperature controls as if their effects were linear, treating censoring as permanent failure, or comparing families on efficiency using steps alone. The results are limited to random initialisation, short sequences and vocabularies, small projections and two controlled tasks. The budget matches updates and sequences per batch, but tokens and FLOPs per update differ. Some cells' rates sit at the edge of the grid, so the comparison supports sensitivity within a predefined set of rates. Intervals where every run is censored, or every observed time is identical, can be narrow even though the true tail is unknown. Training the LSTM on associative recall and a comparison with SSMs are outside the executed design.
+**Weak points to watch:** claiming that Adam removes the length difference or explains it on its own, extrapolating the scalar law to deep networks, adding the two temperature controls as if their effects were linear, treating censoring as permanent failure, or comparing families on efficiency using steps alone. The results are limited to random initialisation, short sequences and vocabularies, small projections and two controlled tasks. The budget matches updates and sequences per batch, but tokens and FLOPs per update differ. Some cells' rates sit at the edge of the grid, so the comparison supports sensitivity within a predefined set of rates. Intervals where every run is censored, or every observed time is identical, can be narrow even though the true tail is unknown. Training the LSTM on associative recall and a comparison with SSMs are outside the executed design.
 
-## 7. Conservative assessment and LNCS plan
-
-| Criterion | Indicative mark | What could cost marks |
-|---|---:|---|
-| Authority and reception | 14/15 | The count is for the paper as a whole, and the textbook quotes come from specific editions. |
-| Deep learning specificity | 10/10 | The causal chain uses Q/K/V, softmax, residuals, BPTT, gates and Adam. |
-| Depth of reasoning and evidence | 24–26/30 | The mediation is local to one parametrisation and associative recall simplifies the token format. |
-| Rigour and critical evaluation | 16–18/20 | Few tuning seeds, a discrete grid, censoring, and controls designed after seeing the pilot. |
-| Insight and surprise | 6–8/10 | The partial-rescue pattern and the forward/backward split are our own. The dilution explanation has close precedents. |
-| Report quality | 12–13/15 | The notes and figures are ready. The LNCS manuscript still needs writing, layout and review. |
-| **Total** | **≈80–85/100** | Indicative judgement of the topic and the available evidence. |
+## 7. Plan for the LNCS report
 
 **Four main pages**
 
@@ -260,4 +250,4 @@ python verify_all.py --replay
 python plot_final.py
 ~~~
 
-[Verification output](results/final/verification.log) · [Selected rates](results/final/selected_rates.json) · [float64 controls](results/final/theory.json). The verifier recomputes the times from each curve, rebuilds the rate selection, requires exact coverage of the final stages, recomputes the float64 tests and compares the number blocks of both reports. The marks are an editorial judgement and the citation counts come from dated snapshots.
+[Verification output](results/final/verification.log) · [Selected rates](results/final/selected_rates.json) · [float64 controls](results/final/theory.json). The verifier recomputes the times from each curve, rebuilds the rate selection, requires exact coverage of the final stages, recomputes the float64 tests and compares the number blocks of both reports. The citation counts come from dated snapshots.

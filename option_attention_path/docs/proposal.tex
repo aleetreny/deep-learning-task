@@ -27,7 +27,7 @@ We propose to investigate the claim in Section~4 of \emph{Attention Is All You N
 
 \section{Why this topic}
 
-The brief asks for an influential claim, and the authority of the source counts for 15 marks. The previous candidate was turned down because its source was not established enough, so we wanted a claim nobody can argue with.
+The brief asks for an influential claim with well documented authority and reception. The previous candidate was turned down because its source was not established enough, so we wanted a claim nobody can argue with.
 
 \begin{itemize}
 \item \textbf{Authority.} Vaswani et al.\ \cite{vaswani2017} has 129{,}705 citations in OpenAlex and 302{,}129 in Google Scholar (both checked on 3 December 2026). The sentence we test is in Section~4, ``Why Self-Attention'', and is repeated almost word for word by the course textbooks (Section~\ref{sec:claim}).
@@ -191,15 +191,13 @@ Associative recall, $\log n$ temperature, common rate & $-$2.5 [$-$7.5, 0.0] & $
 \item Chrono biases the LSTM towards the time scales of the task, so it is a statement about initialisation rather than about LSTMs being as good as attention.
 \end{itemize}
 
-\paragraph{What would lower the mark.}
+\paragraph{Weak points to watch.}
 \begin{itemize}
 \item Overclaiming. We must not say that Adam removes the length cost, that the scalar law holds in deep nets, or that this is a verdict on Transformers versus LSTMs in general.
 \item Scope. Everything here is random initialisation, short sequences, small vocabularies, small widths and two synthetic tasks. Updates and sequences per batch are matched, but tokens and FLOPs per update are not.
 \item Grid edges and censoring. Some tuned rates sit at the edge of the grid, and intervals from cells that are fully censored, or where every run has the same observed time, can be narrow even though the true tail is unknown.
 \item Novelty. Dilution and the $\log n$ fix are published \cite{hahn2020,barbero2024,chiang2022,vasylenko2026}, so the report has to say plainly that our contribution is the controlled measurement and the interventions.
 \end{itemize}
-
-\paragraph{Honest estimate.} Under the official rubric we expect roughly 80--85: authority 14--15, specificity 10, depth 24--26, rigour 16--18, insight 6--8, report quality 12--13. The biggest lever left is the writing. The message is subtle, and it has to read as a clear refinement, not as a weak result.
 
 \section{Plan for the four-page report}
 
@@ -267,7 +265,7 @@ MaxPool + shift augmentation & 89.8 & 95.3 & 81.8\\
 \end{tabular}
 \end{table}
 
-The claim replicates. Consistency rises steadily with the filter size and bin-5 gains 2.6 points of accuracy. Our absolute numbers are 2--4 points lower because we trained for 30 epochs. Blur alone never gives exact invariance (93.1\% of images), while APS does, but that is already the result of Chaman and Dokmani\'c \cite{chaman2021}. A confirmation can earn good marks, but the room for an insight of our own was small, and the topic is taught in the course, so other groups may well pick it. That is why we propose the attention claim instead.
+The claim replicates. Consistency rises steadily with the filter size and bin-5 gains 2.6 points of accuracy. Our absolute numbers are 2--4 points lower because we trained for 30 epochs. Blur alone never gives exact invariance (93.1\% of images), while APS does, but that is already the result of Chaman and Dokmani\'c \cite{chaman2021}. A clean confirmation is still a valid report, but the room for an insight of our own was small, and the topic is taught in the course, so other groups may well pick it. That is why we propose the attention claim instead.
 
 \begin{thebibliography}{99}\small
 \bibitem{vaswani2017} A.~Vaswani et al. Attention is all you need. NeurIPS 2017.
