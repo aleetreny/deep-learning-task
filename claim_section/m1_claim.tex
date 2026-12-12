@@ -1,0 +1,34 @@
+% ---------------------------------------------------------------
+% Member 1: abstract (draft), introduction, the claim and its reception
+% Paste into Overleaf after \maketitle. Citation keys are in m1_references.bib.
+% Things to re-check before submission are marked with % CHECK
+% ---------------------------------------------------------------
+
+\begin{abstract}
+Vaswani et al.\ argue that self-attention makes long-range dependencies easier to learn because every pair of positions is one step apart, although they admit that attention pays for this by averaging over all positions. We test both sides on a small recall task where we can change how far back the answer is and how many other tokens there are. Attention learns just as fast at any distance while an LSTM slows down, as the paper predicts, but adding other tokens is a different matter. With plain SGD it slows attention down a lot, Adam hides most of this, and an LSTM with a better initialisation learns long distances quickly with the same path, so a short path helps but does not explain everything. % CHECK: update with the final results
+\end{abstract}
+
+\section{Introduction}
+
+In the appendix of \emph{Attention Is All You Need} there is a picture of the word \emph{making} in the sentence ``\dots new laws since 2009 making the registration or voting process more difficult'', where many of the attention heads go straight from \emph{making} to \emph{more difficult}, five words later. A recurrent network would have to carry \emph{making} through every word in between, while the Transformer does it in one step, one of the reasons Vaswani et al.\ give for dropping recurrence~\cite{vaswani2017}.
+
+The argument makes sense, which is also why it is easy to accept without checking. The evidence in the paper is translation quality, which comes from the whole architecture, and when other people tested the argument on its own the answer was not so clean~\cite{tang2018,tran2018}. The authors also never say that the short path is free, so we ask whether a one-step path is enough to make a long-range dependency easy to learn, or whether other things, such as how many tokens compete for attention, the optimiser or the initialisation, matter just as much.
+
+\section{The claim}\label{sec:claim}
+
+\subsubsection{What the paper says, and what it does not.}
+Section~4, ``Why Self-Attention'', compares layer types on their computation per layer, how much of it can run in parallel and the path length between two positions, and only the last one is about learning.
+\begin{quote}
+``One key factor affecting the ability to learn such dependencies is the length of the paths forward and backward signals have to traverse in the network. The shorter these paths [\dots], the easier it is to learn long-range dependencies''~\cite[\S4]{vaswani2017}.
+\end{quote}
+Their Table~1 then gives the longest path as $O(1)$ for self-attention and $O(n)$ for a recurrent layer, with $n$ the sequence length. Path length is presented as \emph{one} key factor rather than the only one, and the claim is about how easily a dependency is learned, not about whether the model can represent it. In Section~2 the authors also say that the constant path comes ``at the cost of reduced effective resolution due to averaging attention-weighted positions'', which they try to fix with multi-head attention. So the paper is really describing a trade-off, a shorter path in exchange for some averaging, and that is what we test, not the translation results.
+
+\subsubsection{Where the idea comes from and how it was received.}
+The claim cites Hochreiter et al.~\cite{hochreiter2001}, who explain that recurrent networks struggle with long gaps because the error sent back through time is multiplied once per step, so that after many steps almost nothing is left of it. Shortening the path is one way around this, but the same chapter also talks about the LSTM, which keeps the error alive without making the path any shorter.
+
+The paper has 130,935 citations on OpenAlex (9 December 2026), % CHECK: refresh before submitting
+and the argument appears in textbooks almost unchanged, with \emph{Dive into Deep Learning} repeating it nearly word for word~\cite[\S11.6.2]{zhang2023d2l} and Bishop and Bishop going further when they say that a Transformer can ``learn long-range dependencies just as effectively as short-range dependencies''~\cite[\S12.1.9]{bishop2024}. The studies that tested it were less convinced. Tang et al.\ point out that the argument ``has not been tested empirically'', and in their translation experiments Transformers were no better than RNNs at long-distance subject--verb agreement unless they had more attention heads~\cite{tang2018}, while Tran et al.\ found LSTMs ahead on the same kind of task~\cite{tran2018}. Hahn also proves that in soft attention the effect of one token on the output shrinks like $1/n$~\cite{hahn2020}. None of these studies says the argument is wrong, but their doubts all point to the averaging that the original paper mentions, and Table~S1 % CHECK: label of the supporting table
+collects the exact passages.
+
+\subsubsection{What we expect.}
+We measure how easy a dependency is to learn as the number of training steps a model needs to reach 90\% validation accuracy when it has to recall a value $d$ positions back among $n$ tokens. If the claim is right, attention should learn equally fast at every $d$, an LSTM should get slower as $d$ grows, and adding tokens at a fixed $d$ should barely slow attention down, since its path is still one step. Our guess was that this last prediction would fail with plain SGD, because every extra token takes a bit of the softmax weight and so a bit of the gradient, and if attention ignored the extra tokens the claim would come out stronger than we expected. This is also what makes it a deep learning question, since the path in Table~1 is the route of the gradient during backpropagation and how much of it gets through depends on the softmax weights, the LSTM gates and the optimiser (Adam in the original paper~\cite{kingma2015}).
