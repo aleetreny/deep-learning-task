@@ -1,0 +1,102 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=13mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{graphicx}
+\usepackage{microtype}
+\usepackage{caption}
+\captionsetup{font=footnotesize,labelfont=bf,skip=1pt}
+\pagestyle{empty}
+\begin{document}
+
+\noindent{\large\bfseries Distractors Slow Attention Even When the Path Is One Hop}
+
+\vspace{2mm}
+\noindent
+Vaswani et al.\ claim that short paths make long-range dependencies easier to
+learn. We keep the attention path at one hop and ask whether that is enough.
+Our claim is that it is not: when many unused tokens compete for attention,
+learning still slows.
+
+First we looked at distractors. We ask whether learning slows when the sequence
+grows from 32 to 128 tokens while the marker stays the same distance from the
+query. If the short path were all that mattered, length should not matter.
+Second we compared Adam and SGD on that same contrast, at fixed rates and after
+tuning, to check that the delay is not just a bad learning-rate choice. Third
+we checked whether the marker's first-step gradient and update shrink as
+$1/(n{+}1)$ predicts, which is the soft-max dilution story. Fourth we asked
+whether fixing that smaller marker gradient is enough to remove the delay. If
+it is, dilution is the main cause. If it is not, something else is also at work.
+
+\paragraph{Setup.}
+The task is to recover a marked value from a random sequence of digits in
+$\{0,\ldots,7\}$. The query sits at the end. Chance accuracy is $12.5\%$. Short
+inputs use $n=32$ tokens. Long inputs use $n=128$: we keep the same 32-token
+suffix and prepend 96 distractors. Marker distance is either $d=4$ or $d=24$.
+The model has width 24, two heads and one block, with no positional encoding.
+We train for up to 1{,}000 updates. Learning time is the second consecutive
+validation check at or above $90\%$ accuracy. Rates are either fixed (Adam
+$0.01$, SGD $0.4$) or tuned on separate seeds. Ten paired evaluation seeds are
+used throughout.
+
+\paragraph{Results.}
+\begin{center}
+\begin{minipage}[t]{0.49\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figures/learning_curves.png}\\[-1pt]
+{\footnotesize\textbf{Fig.~1.} Mean validation accuracy over ten fixed-rate
+seeds. Blue is $n=32$ and orange is $n=128$. Solid lines use $d=4$; dashed
+lines use $d=24$.}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.48\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figures/optimisers.png}\\[-1pt]
+{\footnotesize\textbf{Fig.~2.} Extra updates when length grows from 32 to 128.
+Fixed rates versus tuned rates, with paired 95\% intervals.}
+\end{minipage}
+\end{center}
+
+\vspace{1mm}
+\noindent
+Figure~1 shows the main training curves. Longer context delays the rise to
+criterion. Distance barely separates the solid and dashed lines. At $d=4$, mean
+learning time rises from 70 to 172.5 updates with Adam and from 130 to 542.5
+with SGD. Figure~2 summarises the length contrast. At fixed rates the delay is
+96 updates for Adam and 405 for SGD. After per-cell tuning it is 45 for Adam
+and 311 for SGD. Adam's tuned interval includes zero. SGD's does not. Changing
+distance at fixed length costs almost nothing on either optimiser.
+
+\begin{center}
+\begin{minipage}[t]{0.49\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figures/gradient_ratios.png}\\[-1pt]
+{\footnotesize\textbf{Fig.~3.} Long-to-short ratios of first-batch means at
+$d=4$. The dotted line is $33/129$.}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.48\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figures/interventions.png}\\[-1pt]
+{\footnotesize\textbf{Fig.~4.} Intervention minus baseline (updates). Negative
+means faster learning.}
+\end{minipage}
+\end{center}
+
+\vspace{1mm}
+\noindent
+The query is also a key, so uniform attention predicts a long-to-short weight
+ratio of $33/129\approx0.256$. Figure~3 matches that for marker attention and
+for the marker gradient. The shared key gradient does not shrink. SGD inherits
+the smaller update. Adam's first marker update stays near one. Figure~4 tests
+whether that smaller gradient causes the delay. Boosting only the long-context
+marker gradient by $129/33$ saves 25 SGD updates. That is about $6\%$ of the
+405-step length delay. Shrinking the short-context gradient does not recreate
+the slowdown. Score scaling helps SGD at fixed rates, mainly through the Q/K
+derivative. After retuning that gain largely disappears.
+
+\paragraph{Conclusion.}
+A one-hop attention path does not keep learning easy once many distractors are
+present. The cost is large under SGD and smaller under Adam. Marker-gradient
+dilution is real, but restoring that gradient alone explains little of the
+slowdown. Competition among keys, and how the optimiser reacts to it, matter as
+much as path length.
+
+\end{document}

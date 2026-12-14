@@ -34,3 +34,8 @@ paper/*.fls
 paper/*.fdb_latexmk
 paper/*.synctex.gz
 paper/page_previews/
+
+# Attention local DB / caches
+option_attention_path/results/runs.sqlite
+option_attention_path/__pycache__/
+option_attention_path/results/.matplotlib/
