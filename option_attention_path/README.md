@@ -2,7 +2,6 @@
 
 Transformer half of the COMP0090 group study of Vaswani et al. (2017) §4: keep the attention path at one hop and test whether distractors still slow learning.
 
-**Team note:** [`report.pdf`](report.pdf) (source [`report.tex`](report.tex)).  
 **Longer proposal:** [`docs/proposal.pdf`](docs/proposal.pdf).
 
 ## Layout
@@ -29,7 +28,6 @@ python check.py --extensions
 ```
 
 ```sh
-make report   # rebuild report.pdf
 make lab      # open attention.ipynb
 ```
 
