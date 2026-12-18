@@ -1,0 +1,32 @@
+% Member 1: reception table for the supporting pages
+% needs \usepackage{array} and \usepackage{booktabs} in the preamble
+\begin{table}[!ht]
+\caption{Where the path-length argument comes from and how it was received. Quotes are copied from the cited pages.}
+\label{tab:reception}
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.15}\setlength{\tabcolsep}{7pt}
+\begin{tabular}{>{\raggedright\arraybackslash}p{0.2\textwidth}>{\raggedright\arraybackslash}p{0.45\textwidth}>{\raggedright\arraybackslash}p{0.2\textwidth}}
+\toprule
+\textbf{Source} & \textbf{What it says} & \textbf{Why it matters here} \\
+\midrule
+Hochreiter et al.\ 2001~\cite{hochreiter2001} & In an RNN the error sent back through time is multiplied once per step and vanishes or explodes. LSTM keeps it flowing without a shorter path. & Where the argument comes from (reference [12] in Vaswani et al.). \\
+\addlinespace[6pt]
+Vaswani et al.\ 2017~\cite{vaswani2017}, \S2, \S4 and Table~1 & ``The shorter these paths [\dots] the easier it is to learn long-range dependencies.'' The constant path comes ``at the cost of reduced effective resolution due to averaging attention-weighted positions''. & The claim, and the cost the authors admit. \\
+\addlinespace[6pt]
+Zhang et al., \emph{Dive into Deep Learning}~\cite{zhang2023d2l}, \S11.6.2 & ``A shorter path between any combination of sequence positions makes it easier to learn long-range dependencies.'' & Textbook reception. \\
+\addlinespace[6pt]
+Bishop and Bishop 2024~\cite{bishop2024}, \S12.1.9 & A Transformer can ``learn long-range dependencies just as effectively as short-range dependencies''. & Textbook reception, in its strongest form. \\
+\addlinespace[6pt]
+Prince 2023~\cite{prince2023}, \S12.11 & ``Since every input embedding interacts with every other, it can describe long-range dependencies in text.'' & Textbook reception. \\
+\addlinespace[6pt]
+Tang et al.\ 2018~\cite{tang2018} & The argument ``has not been tested empirically''. Transformers are no better than RNNs on long-distance subject--verb agreement, and more heads help. & First direct test, mixed result. \\
+\addlinespace[6pt]
+Tran et al.\ 2018~\cite{tran2018} & An LSTM does better than a Transformer on agreement as the distance grows. & Direct test, against the claim. \\
+\addlinespace[6pt]
+Hahn 2020~\cite{hahn2020} & In soft attention, changing one input token changes the output by $O(1/n)$. & Theory behind the averaging cost. \\
+\addlinespace[6pt]
+Barbero et al.\ 2024~\cite{barbero2024} & Decoder-only Transformers can lose sensitivity to specific tokens in long inputs. & Recent evidence of the same cost. \\
+\bottomrule
+\end{tabular}
+\end{table}
