@@ -3,6 +3,7 @@
 
 #imports
 import os
+import csv
 import json
 import numpy as np
 import matplotlib.pyplot as plt
@@ -13,6 +14,7 @@ seeds = [4201, 4202, 4203, 4204, 4205, 4206, 4207, 4208, 4209, 4210]
 fixedDir = 'option_attention_path/results/final/fixed'
 mechanismsDir = 'option_attention_path/results/final/mechanisms'
 theoryPath = 'option_attention_path/results/final/theory.json'
+gradientsPath = 'option_attention_path/results/final/gradients.csv'
 steps = list(range(0, 1001, 25))
 
 
@@ -143,6 +145,56 @@ def figureScalar():
     fig.savefig('fig_scalar.pdf')
 
 
+#Returns the mean long to short ratio of a gradient column over the seeds
+def gradientRatio(rows, optimizer, column):
+    ratios = []
+    for seed in seeds:
+        #Finding the short and long base rows for this seed and optimiser
+        short = None
+        long = None
+        for row in rows:
+            if row['seed'] == seed and row['opt'] == optimizer and row['arm'] == 'base':
+                if row['n'] == 32:
+                    short = row
+                if row['n'] == 128:
+                    long = row
+        ratios.append(long[column] / short[column])
+    return np.mean(ratios)
+
+
+#Plots the long to short ratio of each first step quantity against the dilution line
+def figureGradients(rows):
+    columns = ['weight', 'grad', 'key_grad', 'update']
+    labels = ['attention', 'marker grad', 'key grad', 'update']
+    dilution = 33 / 129
+
+    fig, axis = plt.subplots(figsize=(6, 3.5))
+    #One pair of bars per quantity, Adam and SGD side by side
+    positions = np.arange(len(columns))
+    adam = [gradientRatio(rows, 'adam', c) for c in columns]
+    sgd = [gradientRatio(rows, 'sgd', c) for c in columns]
+    axis.bar(positions - 0.2, adam, width=0.4, color='C0', label='adam')
+    axis.bar(positions + 0.2, sgd, width=0.4, color='C3', label='sgd')
+    axis.axhline(dilution, color='black', linestyle='dotted', linewidth=0.8)
+    axis.axhline(1, color='gray', linestyle='dashed', linewidth=0.8)
+    axis.set_xticks(positions)
+    axis.set_xticklabels(labels)
+    axis.set_ylabel('long / short')
+    axis.legend()
+    fig.tight_layout()
+    fig.savefig('fig_gradients.pdf')
+
+
+#Loads the gradient rows as numbers
+def loadGradients(path):
+    rows = []
+    for row in csv.DictReader(open(path)):
+        rows.append(dict(seed=int(row['seed']), n=int(row['n']), opt=row['opt'], arm=row['arm'],
+            weight=float(row['weight']), grad=float(row['grad']), key_grad=float(row['key_grad']),
+            update=float(row['update'])))
+    return rows
+
+
 if __name__ == '__main__':
     #The base attention runs are in fixed, the chrono and boost runs are in mechanisms
     runs = loadRuns(fixedDir) + loadRuns(mechanismsDir)
@@ -171,7 +223,14 @@ if __name__ == '__main__':
         print(f'marker boost, long context ({optimizer}): {boost["delta"]:.1f} [{boost["low"]:.1f}, {boost["high"]:.1f}]')
         print(f'rescued fraction ({optimizer}): {100 * -boost["delta"] / delay["delta"]:.1f}%')
 
+    #The long to short ratio of each first step quantity, against the dilution line
+    gradients = loadGradients(gradientsPath)
+    for optimizer in ('adam', 'sgd'):
+        for column in ('weight', 'grad', 'key_grad', 'update'):
+            print(f'{optimizer} {column}: {gradientRatio(gradients, optimizer, column):.3f}')
+
     #Plotting the figures
     figureLearning()
     figureContrasts(runs)
     figureScalar()
+    figureGradients(gradients)
