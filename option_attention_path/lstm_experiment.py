@@ -146,7 +146,7 @@ def run_once(config: Run):
 def run_grid(seeds, max_steps):
     rates = {
         ("standard", "adam"): 0.01,
-        ("standard", "sgd"): 0.4,
+        ("standard", "sgd"): 0.4 ,
         ("chrono", "adam"): 0.01,
         ("chrono", "sgd"): 0.4,
     }
