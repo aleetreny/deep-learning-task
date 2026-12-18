@@ -1,84 +1,49 @@
 # Path Length and the Difficulty of Learning Long-Range Dependencies
 
-COMP0090 group code for the report *Path Length and the Difficulty of Learning Long-Range Dependencies*.
+Code and saved results for our UCL COMP0090 study of Vaswani et al. (2017, §4): whether shorter paths make long-range dependencies easier to learn.
 
-**Authors:** Turkan Badalzade, Rivan Chanian, Alejandro Treny Ortega, Paul Privat de Fressenel, Ben Rock (UCL).
+We use a synthetic recall task. The model must recover a marked digit from a sequence in `{0, …, 7}`. We vary marker distance `d` and sequence length `n` separately.
 
-This ZIP/repo contains the experiment code, pinned dependencies, saved results needed to rebuild the reported statistics, and reproduction steps. The PDF report stands alone: markers do not need to run the code to grade the evidence.
+- **Transformer.** One block, two heads, width 24, no positional encoding. The marker stays one attention step from the query. Adding distractors still slows learning, especially under SGD.
+- **LSTM.** Standard vs chrono forget-gate initialisation (Tallec & Ollivier, 2018). At long distance, chrono initialisation is what lets the model reach the learning criterion within budget.
 
-No external dataset is required. Every training example is generated from a fixed seed on CPU.
+All examples are generated from fixed seeds on CPU. No external dataset is downloaded.
 
-## What to submit on Moodle
-
-1. **PDF report** — `report/Path_Length_and_Long_Range_Dependencies.pdf` (or your final Overleaf export).
-2. **This code tree as a ZIP** — include this README, `requirements.txt`, code, experiment settings, and the saved `results/` used for verification. Do **not** pack virtualenvs, `__pycache__`, or large checkpoints (there are none).
-
-## Layout
-
-```
-option_attention_path/   Main group study (Transformer + LSTM + theory + stats)
-  final_experiment.py    Tuning, evaluation, fixed-rate runs, interventions
-  final_theory.py        Toy SGD/Adam model and float64 checks
-  verify_all.py          Rebuilds reported numbers from saved runs
-  plot_final.py          Report figures from saved results
-  attention_stats.py     Paired bootstrap / Member 5 statistics figures
-  lstm_experiment.py     Standalone LSTM (standard vs chrono)
-  experiment.py          Shared models, sampler, training loop
-  results/final/         Per-run JSON + summary.json (verification source)
-  results/lstm_standalone/
-transformer/             Compact Transformer package (Rivan Chanian)
-  run.py, check.py, attention.ipynb, figures/, results/
-claim_section/           Claim / literature draft materials (Alejandro)
-report/                  Group report PDF
-requirements.txt         Pinned Python dependencies
-```
-
-## Branch / member sources (GitHub)
-
-Merged from `aleetreny/deep-learning-task`:
-
-| Source branch | Contribution |
-| --- | --- |
-| `attention-experiment` | Shared attention/LSTM experiment code, saved runs, stats figures |
-| `rivan-transformer` | Compact Transformer runner / checker (`transformer/`) |
-| `claim-section` | Claim-section LaTeX notes (`claim_section/`) |
-| `LSTM-experiment` / `member5-stats` | Overlap with `attention-experiment` (LSTM script + stats already included there) |
-
-Galaxy / MiraBest branches (`main`, `person_3`) are **not** part of this report and are excluded.
+**Authors:** Turkan Badalzade, Rivan Chanian, Alejandro Treny Ortega, Paul Privat de Fressenel, Ben Rock.
 
 ## Setup
 
 ```sh
 python3 -m venv .venv
-source .venv/bin/activate   # Windows: .venv\Scripts\activate
+source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
 ## Quick verification (no training)
 
-Rebuild every summary statistic from the saved runs and check against `results/final/summary.json`:
+Rebuild reported statistics from the saved runs:
 
 ```sh
 cd option_attention_path
 python verify_all.py
 ```
 
-Print LSTM table numbers from the saved summary:
+Print LSTM numbers from the saved summary:
 
 ```sh
 python lstm_experiment.py
 ```
 
-Compact Transformer check (Rivan package):
+Check the compact Transformer package:
 
 ```sh
 cd ../transformer
 python check.py
 ```
 
-## Full reproduction (optional)
+## Full reproduction
 
-Deterministic given seeds. Use `--jobs` for parallel CPU runs.
+Training is deterministic given the seed. Use `--jobs` for parallel CPU runs.
 
 ```sh
 cd option_attention_path
@@ -99,7 +64,7 @@ Standalone LSTM cross-check:
 python lstm_experiment.py --train
 ```
 
-Compact Transformer (optional retrain):
+Compact Transformer retrain (optional):
 
 ```sh
 cd ../transformer
@@ -120,12 +85,29 @@ python check.py
 | Fixed rates | Adam 0.01, SGD 0.4 |
 | Seeds | tune 4101–4103; eval 4201–4210 |
 
-## Acknowledgements / reused code
+## Repository layout
 
-- Experiment design follows Vaswani et al. (2017) path-length discussion; chrono LSTM gates follow Tallec & Ollivier (2018).
-- PyTorch is used for models and training.
-- Group code evolved in `aleetreny/deep-learning-task`; this tree is the Moodle-oriented merge of the path-length branches only.
+```
+option_attention_path/   Main study (Transformer + LSTM + theory + stats)
+  final_experiment.py    Tuning, evaluation, fixed-rate runs, interventions
+  final_theory.py        Toy SGD/Adam model and float64 checks
+  verify_all.py          Rebuilds reported numbers from saved runs
+  plot_final.py          Figures from saved results
+  attention_stats.py     Paired bootstrap and statistics figures
+  lstm_experiment.py     Standalone LSTM (standard vs chrono)
+  experiment.py          Shared models, sampler, training loop
+  results/final/         Per-run JSON files and summary.json
+transformer/             Compact Transformer package
+  run.py, check.py, attention.ipynb, figures/, results/
+claim_section/           Claim and literature notes
+report/                  Group report PDF
+requirements.txt
+```
 
-## Large files
+## Acknowledgements
 
-Saved run JSONs under `option_attention_path/results/final/` are included so `verify_all.py` works offline. There are no trained weight checkpoints and no downloaded datasets.
+- Path-length discussion: Vaswani et al., *Attention Is All You Need* (2017).
+- Chrono LSTM gates: Tallec & Ollivier (2018).
+- Models and training use PyTorch.
+
+Saved run files under `option_attention_path/results/final/` are included so verification works offline. There are no trained weight checkpoints.
