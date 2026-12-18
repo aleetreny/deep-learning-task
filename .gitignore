@@ -1,36 +1,19 @@
 # Environments & caches
 .venv/
-.venv_opt2/
 __pycache__/
 *.pyc
 .DS_Store
 *.swp
 
-# Downloaded datasets & local TeX toolchain
+# Downloaded datasets
 data/
-latex_tools/
-
-# Local planning notes, internal audits, proposal drafts, and zipped archives
-research/
-proposal/
-submission/
-COMP0090_Options_Comparison.md
-
-# Exploratory / superseded prototype scripts & CSVs
-experiments/EMPIRICAL_RESULTS_SUMMARY.md
-experiments/verify_option2_complete.py
-experiments/option2_test2a_untrained_audit.csv
-experiments/option2_test2b_5fold_cv.csv
-experiments/option2_test2b_uncertain_ood.csv
-experiments/option2_test2c_frozen_trunk.csv
 
 # LaTeX build intermediates
-paper/*.aux
-paper/*.bbl
-paper/*.blg
-paper/*.log
-paper/*.out
-paper/*.fls
-paper/*.fdb_latexmk
-paper/*.synctex.gz
-paper/page_previews/
+option_attention_path/docs/*.aux
+option_attention_path/docs/*.bbl
+option_attention_path/docs/*.blg
+option_attention_path/docs/*.log
+option_attention_path/docs/*.out
+option_attention_path/docs/*.fls
+option_attention_path/docs/*.fdb_latexmk
+option_attention_path/docs/*.synctex.gz
