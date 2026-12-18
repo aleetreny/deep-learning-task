@@ -5,6 +5,7 @@ Code and results for our UCL COMP0090 (Introduction to Deep Learning) group repo
 Vaswani et al. (2017, §4) give shorter paths between positions as one reason self-attention may learn long-range dependencies more easily than recurrent networks. We test this claim on a synthetic recall task. The model must recall a marked digit from a sequence of random digits in {0, …, 7}. We vary two things separately: the distance `d` between the marker and the query, and the sequence length `n`, which sets how many distractors there are.
 
 - **Transformer.** One block, two heads, width 24, no positional encoding. The marker is always one attention step from the query. Adding 96 distractors (n = 32 → 128) still slowed learning: by 311 updates with SGD and 45 with Adam after tuning.
+
 - **LSTM.** We compare standard and chrono initialisation (Tallec & Ollivier, 2018) of the forget-gate bias. At d = 24 the standard LSTM never reached the criterion within 1,000 updates, but the chrono LSTM always did.
 
 Everything runs on CPU. No dataset is downloaded: every example is generated from a fixed seed.
@@ -48,6 +49,7 @@ All paths are relative to `option_attention_path/`. Each run is saved as one JSO
 | Table 2 (single-margin SGD/Adam simulation), Fig. 1c (first-update ratios), float64 checks of Eqs. (3)–(4) | `final_theory.py` | `results/final/theory.json` |
 | Paired differences and 95% intervals | `verify_all.py` | `results/final/summary.json` |
 | Working figures | `plot_final.py` | `results/final/fig*.{pdf,png}` |
+| Statistics section. Computes the paired differences, bootstrap intervals and its figures (learning survival, contrasts, single-margin model, first-step gradient ratios) | `attention_stats.py` | `fig_learning.pdf`, `fig_contrasts.pdf`, `fig_scalar.pdf`, `fig_gradients.pdf` |
 
 ## Full reproduction
 
@@ -55,20 +57,16 @@ Training is deterministic given the seed: the model initialisation, the training
 
 ```sh
 cd option_attention_path
-
 # 1. Choose learning rates on the tuning seeds, then train on the evaluation seeds.
 python final_experiment.py tune --jobs 8         # writes selected_rates.json
 python final_experiment.py test --jobs 8         # uses the selected rates
-
 # 2. Fixed-rate runs and interventions.
 python final_experiment.py fixed --jobs 8
 python final_experiment.py reverse --jobs 8
 python final_experiment.py mechanisms --jobs 8
 #    (or all five phases in order: python final_experiment.py all --jobs 8)
-
 # 3. Analytical checks and the toy optimiser model.
 python final_theory.py
-
 # 4. Statistics and figures.
 python verify_all.py --write    # rebuilds summary.json and the number blocks in the Markdown reports
 python plot_final.py
@@ -109,6 +107,7 @@ option_attention_path/
   final_theory.py       float64 checks of the derivations and the single-margin SGD/Adam model
   verify_all.py         rebuilds every reported number from the raw runs and checks it
   plot_final.py         figures from the saved results
+  attention_stats.py    Computes steps-to-threshold, paired bootstrap and the report's figures
   lstm_experiment.py    standalone LSTM (standard vs. chrono) script
   extensions.py         extra fixed-rate checks (positional encodings, deeper and wider models)
   experiment.py         shared models, data sampler and training loop
