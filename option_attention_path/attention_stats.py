@@ -1,20 +1,24 @@
 #Statistics and figures for the attention path-length study
 #Loads saved runs, compares conditions by paired bootstrap, and plots the results
+#Run from this directory: python attention_stats.py
 
 #imports
-import os
 import csv
 import json
-import numpy as np
-import matplotlib.pyplot as plt
+from pathlib import Path
 
+import matplotlib.pyplot as plt
+import numpy as np
+
+ROOT = Path(__file__).resolve().parent
 threshold = 0.90
 budget = 1000
 seeds = [4201, 4202, 4203, 4204, 4205, 4206, 4207, 4208, 4209, 4210]
-fixedDir = 'option_attention_path/results/final/fixed'
-mechanismsDir = 'option_attention_path/results/final/mechanisms'
-theoryPath = 'option_attention_path/results/final/theory.json'
-gradientsPath = 'option_attention_path/results/final/gradients.csv'
+fixedDir = ROOT / 'results' / 'final' / 'fixed'
+mechanismsDir = ROOT / 'results' / 'final' / 'mechanisms'
+theoryPath = ROOT / 'results' / 'final' / 'theory.json'
+gradientsPath = ROOT.parent / 'transformer' / 'results' / 'gradients.csv'
+figDir = ROOT / 'results'
 steps = list(range(0, 1001, 25))
 
 
@@ -32,8 +36,8 @@ def stepsToThreshold(curve):
 #Loads every run as config plus the steps to threshold
 def loadRuns(folder):
     runs = []
-    for name in sorted(os.listdir(folder)):
-        data = json.loads(open(f'{folder}/{name}').read())
+    for path in sorted(Path(folder).glob('*.json')):
+        data = json.loads(path.read_text())
 
         #Adding the learning time onto the run's config
         time, event = stepsToThreshold(data['curve'])
@@ -74,8 +78,8 @@ def pairedContrast(runs, conditionA, conditionB):
 def survival(folder, condition):
     #Collecting the accuracy curve of every run under this condition
     curves = []
-    for name in sorted(os.listdir(folder)):
-        data = json.loads(open(f'{folder}/{name}').read())
+    for path in sorted(Path(folder).glob('*.json')):
+        data = json.loads(path.read_text())
         if all(data['config'][k] == v for k, v in condition.items()):
             curves.append([point[1] for point in data['curve']])
 
@@ -100,7 +104,7 @@ def figureLearning():
         axes[i].legend()
     axes[0].set_ylabel('fraction of seeds unsolved')
     fig.tight_layout()
-    fig.savefig('fig_learning.pdf')
+    fig.savefig(figDir / 'fig_learning.pdf')
 
 
 #Plots the paired contrast and its 95% interval for each
@@ -122,12 +126,12 @@ def figureContrasts(runs):
     axis.axvline(0, color='black', linewidth=0.8)
     axis.set_xlabel('change in steps to threshold')
     fig.tight_layout()
-    fig.savefig('fig_contrasts.pdf')
+    fig.savefig(figDir / 'fig_contrasts.pdf')
 
 
 #Plotting the scalar figures
 def figureScalar():
-    scalar = json.loads(open(theoryPath).read())['scalar']
+    scalar = json.loads(theoryPath.read_text())['scalar']
     fig, axis = plt.subplots(figsize=(5, 3.5))
     for optimizer, colour in (('sgd', 'C3'), ('adam', 'C0')):
         #Collecting the number of keys and the steps for this optimiser
@@ -142,7 +146,7 @@ def figureScalar():
     axis.set_ylabel('steps to half the mass on the target')
     axis.legend()
     fig.tight_layout()
-    fig.savefig('fig_scalar.pdf')
+    fig.savefig(figDir / 'fig_scalar.pdf')
 
 
 #Returns the mean long to short ratio of a gradient column over the seeds
@@ -182,16 +186,17 @@ def figureGradients(rows):
     axis.set_ylabel('long / short')
     axis.legend()
     fig.tight_layout()
-    fig.savefig('fig_gradients.pdf')
+    fig.savefig(figDir / 'fig_gradients.pdf')
 
 
 #Loads the gradient rows as numbers
 def loadGradients(path):
     rows = []
-    for row in csv.DictReader(open(path)):
-        rows.append(dict(seed=int(row['seed']), n=int(row['n']), opt=row['opt'], arm=row['arm'],
-            weight=float(row['weight']), grad=float(row['grad']), key_grad=float(row['key_grad']),
-            update=float(row['update'])))
+    with Path(path).open() as handle:
+        for row in csv.DictReader(handle):
+            rows.append(dict(seed=int(row['seed']), n=int(row['n']), opt=row['opt'], arm=row['arm'],
+                weight=float(row['weight']), grad=float(row['grad']), key_grad=float(row['key_grad']),
+                update=float(row['update'])))
     return rows
 
 

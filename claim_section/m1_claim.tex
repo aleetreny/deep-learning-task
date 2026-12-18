@@ -1,11 +1,11 @@
 % ---------------------------------------------------------------
-% Member 1: abstract (draft), introduction, the claim and its reception
+% Member 1: abstract, introduction, the claim and its reception
 % Paste into Overleaf after \maketitle. Citation keys are in m1_references.bib.
-% Things to re-check before submission are marked with % CHECK
+% Final submitted wording lives in ../report/; keep this fragment aligned with it.
 % ---------------------------------------------------------------
 
 \begin{abstract}
-Vaswani et al.\ argue that self-attention makes long-range dependencies easier to learn because every pair of positions is one step apart, although they admit that attention pays for this by averaging over all positions. We test both sides on a small recall task where we can change how far back the answer is and how many other tokens there are. Attention learns just as fast at any distance while an LSTM slows down, as the paper predicts, but adding other tokens is a different matter. With plain SGD it slows attention down a lot, Adam hides most of this, and an LSTM with a better initialisation learns long distances quickly with the same path, so a short path helps but does not explain everything. % CHECK: update with the final results
+Vaswani et al.\ argue that self-attention makes long-range dependencies easier to learn because every pair of positions is one step apart, although they admit that attention pays for this by averaging over all positions. We test both sides on a small recall task where we vary marker distance and the number of distractors separately. Attention is almost unaffected by distance, as the paper predicts, but adding 96 distractors still costs about 311 extra updates with SGD and 45 with Adam after per-condition tuning. At the longer distance the LSTM reaches the learning criterion within budget only with chrono initialisation, so a short path helps but does not explain everything.
 \end{abstract}
 
 \section{Introduction}
@@ -26,8 +26,8 @@ Their Table~1 then gives the longest path as $O(1)$ for self-attention and $O(n)
 \subsubsection{Where the idea comes from and how it was received.}
 The claim cites Hochreiter et al.~\cite{hochreiter2001}, who explain that recurrent networks struggle with long gaps because the error sent back through time is multiplied once per step, so that after many steps almost nothing is left of it. Shortening the path is one way around this, but the same chapter also talks about the LSTM, which keeps the error alive without making the path any shorter.
 
-The paper has 130,935 citations on OpenAlex (9 December 2026), % CHECK: refresh before submitting
-and the argument appears in textbooks almost unchanged, with \emph{Dive into Deep Learning} repeating it nearly word for word~\cite[\S11.6.2]{zhang2023d2l} and Bishop and Bishop going further when they say that a Transformer can ``learn long-range dependencies just as effectively as short-range dependencies''~\cite[\S12.1.9]{bishop2024}. The studies that tested it were less convinced. Tang et al.\ point out that the argument ``has not been tested empirically'', and in their translation experiments Transformers were no better than RNNs at long-distance subject--verb agreement unless they had more attention heads~\cite{tang2018}, while Tran et al.\ found LSTMs ahead on the same kind of task~\cite{tran2018}. Hahn also proves that in soft attention the effect of one token on the output shrinks like $1/n$~\cite{hahn2020}. None of these studies says the argument is wrong, but their doubts all point to the averaging that the original paper mentions, and Table~S1 % CHECK: label of the supporting table
+The paper has 130,935 citations on OpenAlex (9 December 2026),
+and the argument appears in textbooks almost unchanged, with \emph{Dive into Deep Learning} repeating it nearly word for word~\cite[\S11.6.2]{zhang2023d2l} and Bishop and Bishop going further when they say that a Transformer can ``learn long-range dependencies just as effectively as short-range dependencies''~\cite[\S12.1.9]{bishop2024}. The studies that tested it were less convinced. Tang et al.\ point out that the argument ``has not been tested empirically'', and in their translation experiments Transformers were no better than RNNs at long-distance subject--verb agreement unless they had more attention heads~\cite{tang2018}, while Tran et al.\ found LSTMs ahead on the same kind of task~\cite{tran2018}. Hahn also proves that in soft attention the effect of one token on the output shrinks like $1/n$~\cite{hahn2020}. None of these studies says the argument is wrong, but their doubts all point to the averaging that the original paper mentions, and Table~\ref{tab:reception}
 collects the exact passages.
 
 \subsubsection{What we expect.}
